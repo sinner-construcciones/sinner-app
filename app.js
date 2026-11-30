@@ -129,7 +129,7 @@ function saldoObra(o,r){const ad=adicDe(o);if(!o.contratoUsd&&!ad.usd&&!ad.ars)r
 const aUsd=n=>{const b=num(S.cfg.cotizacion);return b?"≈ "+fmtU(Math.round(n/b)):""};
 
 /* ---------- navegación ---------- */
-const VERSION="30/11 09:19";
+const VERSION="30/11 13:29";
 const VIEWS=["tarjetas","usd","fede","portada","inicio","cierre","empresa","sueldos","legajo","clientes","cliente","proveedores","proveedor","caja","jornales","bitacora","obras","presupuestos","buscar","encargados","proyeccion","agenda","sec-inicio","sec-dinero","sec-obras","sec-personal","sec-empresa","sec-admin","ms","msd","general","pronto","stock"];
 const VIEWS_ENC=["portada","inicio","caja","cierre","jornales","bitacora","agenda","stock"];
 const isEnc=()=>S.rol==="encargado";
@@ -962,11 +962,27 @@ function wireCommon(sh,coll,id,after){
     try{await db.collection(coll).doc(id).delete();closeSheet();toast("Borrado")}catch(e){toast(errMsg(e))}};
 }
 function errMsg(e){return e&&e.code==="quota_exceeded"?"La base de datos está llena: hay que borrar registros viejos.":e&&e.code==="invalid_argument"?"No tenés permiso para guardar en esta app.":"No se pudo guardar. Probá de nuevo."}
+/* ---------- aviso "Cargando…": tapa la pantalla para que no se toque dos veces ---------- */
+let _busyT=null,_busyOn=false;
+function busy(msg){let o=document.getElementById("busyOv");
+  if(!o){const st=document.createElement("style");st.textContent=`#busyOv{position:fixed;inset:0;z-index:9999;background:rgba(0,0,0,.45);display:none;align-items:center;justify-content:center;padding:24px}#busyOv.on{display:flex}#busyOv .bx{background:var(--surface,#fff);color:var(--ink,#111);border-radius:16px;padding:22px 26px;min-width:220px;max-width:320px;text-align:center;box-shadow:0 10px 40px rgba(0,0,0,.3);display:flex;flex-direction:column;align-items:center;gap:12px;font-size:15px}#busyOv .sp{width:38px;height:38px;border-radius:50%;border:4px solid var(--line,#ddd);border-top-color:var(--accent,#c8102e);animation:bsp .8s linear infinite}#busyOv .ok{font-size:30px;line-height:1}@keyframes bsp{to{transform:rotate(360deg)}}`;document.head.appendChild(st);
+    o=document.createElement("div");o.id="busyOv";o.innerHTML='<div class="bx"><div class="sp"></div><div class="ok" style="display:none"></div><b id="busyMsg"></b><small class="muted" id="busySub">No cierres la app</small></div>';document.body.appendChild(o)}
+  clearTimeout(_busyT);_busyOn=true;o.className="on";o.querySelector(".sp").style.display="";o.querySelector(".ok").style.display="none";$("#busySub").style.display="";$("#busyMsg").textContent=msg||"Cargando…"}
+function busyMsg(m){if(_busyOn&&$("#busyMsg"))$("#busyMsg").textContent=m}
+function busyHide(){const o=document.getElementById("busyOv");clearTimeout(_busyT);_busyOn=false;if(o)o.className=""}
+function busyEnd(ok,msg){const o=document.getElementById("busyOv");if(!o||!_busyOn)return;
+  o.querySelector(".sp").style.display="none";const k=o.querySelector(".ok");k.style.display="";k.textContent=ok===false?"⚠️":"✓";k.style.color=ok===false?"var(--bad,#c00)":"var(--good,#1a7f37)";
+  $("#busySub").style.display="none";$("#busyMsg").textContent=msg||(ok===false?"No se pudo":"Listo");clearTimeout(_busyT);_busyT=setTimeout(busyHide,ok===false?2500:1100)}
+
+const _guardando=new Set();
 async function save(coll,id,data){
   if(!db){toast("Sin conexión a la base de datos");return false}
+  const k=coll+"|"+(id||"nuevo");if(_guardando.has(k))return false;_guardando.add(k);
+  const t=setTimeout(()=>busy("Guardando…"),350);
   try{const ref=id?db.collection(coll).doc(id):db.collection(coll).doc();
-    await ref.set({...data,creado:data.creado||Date.now(),por:S.uid||null});return ref.id||true}
-  catch(e){toast(errMsg(e));return false}
+    await ref.set({...data,creado:data.creado||Date.now(),por:S.uid||null});clearTimeout(t);busyEnd(true,"Guardado");return ref.id||true}
+  catch(e){clearTimeout(t);busyEnd(false,"No se pudo guardar");toast(errMsg(e));return false}
+  finally{_guardando.delete(k)}
 }
 
 /* movimiento */
@@ -1172,12 +1188,13 @@ function openBit(b){
       const d={fecha:$("#b_fecha").value,obra:$("#b_obra").value,trabajo:st.t,motivo:st.t==="si"?"":$("#b_mot").value,jornales:num($("#b_jor").value)||"",detalle:$("#b_det").value.trim(),creado:b.creado};
       const btn=ev.submitter||$("#fb button[type=submit]");if(btn)btn.disabled=true;
       let fotos=[...ft.guardadas],mal=0;
-      for(const [i,n] of ft.nuevas.entries()){if(btn)btn.textContent=`Subiendo foto ${i+1} de ${ft.nuevas.length}…`;
+      if(ft.nuevas.length)busy(`Subiendo foto 1 de ${ft.nuevas.length}…`);
+      for(const [i,n] of ft.nuevas.entries()){if(btn)btn.textContent=`Subiendo foto ${i+1} de ${ft.nuevas.length}…`;busyMsg(`Subiendo foto ${i+1} de ${ft.nuevas.length}…`);
         const path=`${d.obra}/fotos/${Date.now()}_Bitacora_${d.fecha}_${i+1}.jpg`;
         const {error}=await sb.storage.from("legajos").upload(path,n.blob,{contentType:"image/jpeg",upsert:false});if(error)mal++;else fotos.push(path)}
       if(ft.quitar.length)sb.storage.from("legajos").remove(ft.quitar).catch(()=>{});
-      if(fotos.length||b.fotos)d.fotos=fotos;
-      if(await save("bitacora",b.id,d)){closeSheet();toast(mal?`Registro guardado, pero ${mal} foto${mal===1?"":"s"} no se pudo subir (avisale a administración)`:"Registro guardado")}
+      if(fotos.length||b.fotos)d.fotos=fotos;if(ft.nuevas.length)busyMsg("Guardando…");
+      if(await save("bitacora",b.id,d)){busyEnd(true,"Guardado");closeSheet();toast(mal?`Registro guardado, pero ${mal} foto${mal===1?"":"s"} no se pudo subir (avisale a administración)`:"Registro guardado")}
       else if(btn){btn.disabled=false;btn.textContent="Guardar"}};
   });
 }
@@ -1387,10 +1404,11 @@ async function runPack(){
   if(S.importing)return;
   const file=await new Promise(res=>{const i=document.createElement("input");i.type="file";i.style.display="none";document.body.appendChild(i);i.onchange=()=>{res(i.files[0]);i.remove()};i.click()});
   if(!file)return;
-  let pack;try{pack=JSON.parse(await file.text());if(!Array.isArray(pack.docs))throw 0}catch(e){return toast("Ese archivo no es un paquete de datos")}
+  busy("Revisando el archivo…");
+  let pack;try{pack=JSON.parse(await file.text());if(!Array.isArray(pack.docs))throw 0}catch(e){busyHide();return toast("Ese archivo no es un paquete de datos")}
   const by={},cnt={};
   for(const x of pack.docs){const[t,id]=String(x.p||"").split("/");
-    if(!(t in TABLAS)||(t==="config"&&!(id==="general"&&x.d&&x.d.mezclar===true&&Object.keys(x.d).every(k=>["mezclar","inicioCajas"].includes(k))))||!id||!/^[\w-]{1,80}$/.test(id)||!x.d||typeof x.d!=="object")return toast("El archivo tiene datos no válidos ("+String(x.p).slice(0,40)+")");
+    if(!(t in TABLAS)||(t==="config"&&!(id==="general"&&x.d&&x.d.mezclar===true&&Object.keys(x.d).every(k=>["mezclar","inicioCajas"].includes(k))))||!id||!/^[\w-]{1,80}$/.test(id)||!x.d||typeof x.d!=="object"){busyHide();return toast("El archivo tiene datos no válidos ("+String(x.p).slice(0,40)+")")}
     (by[t]=by[t]||[]).push({id,data:x.d});cnt[t]=(cnt[t]||0)+1}
   /* ajustes que se suman a la configuración sin pisar el resto */
   let cfgMerge=null;if(by.config){const g=by.config.find(r=>r.id==="general"&&r.data.mezclar);if(g){const {mezclar,...x}=g.data;cfgMerge=x}by.config=by.config.filter(r=>!(r.id==="general"&&r.data.mezclar));if(!by.config.length)delete by.config}
@@ -1409,18 +1427,20 @@ async function runPack(){
   const local2={movimientos:S.movs,jornales:S.jorn,bitacora:S.bit,obras:S.obras,empleados:S.emp,sueldos:S.liqs};
   const aBorrar=borrar.filter(b=>(local2[b.t]||[]).some(x=>x.id===b.id));
   const cfgTxt=cfgMerge?.inicioCajas?"Arranque de cajas: "+Object.entries(cfgMerge.inicioCajas).map(([c,v])=>`${c} desde ${fdate(v.fecha)}: ${fmt(v.ars||0)}${v.usd?" + "+fmtU(v.usd):""}`).join(" · "):"";
-  if(!total&&!aBorrar.length&&!cfgMerge)return alert("Todo lo de este archivo ya estaba cargado. No se agregó nada.\n\n"+salteados.slice(0,25).join("\n"));
+  if(!total&&!aBorrar.length&&!cfgMerge){busyHide();return alert("Todo lo de este archivo ya estaba cargado. No se agregó nada.\n\n"+salteados.slice(0,25).join("\n"))}
   const res=Object.entries(by).map(([t,L])=>L.length+" "+t).join(", ");
+  busyHide();
   if(!confirm(`${cfgTxt?cfgTxt+"\n\n":""}Se van a cargar ${total} registros nuevos${res?" ("+res+")":""}.${aBorrar.length?`\nSe borran ${aBorrar.length} que quedan reemplazados:\n`+aBorrar.map(b=>"• "+b.motivo).join("\n"):""}${salteados.length?`\n\nSe saltean ${salteados.length} porque ya estaban:\n`+salteados.slice(0,15).join("\n")+(salteados.length>15?"\n…":""):""}\n\n¿Seguimos?`))return;
-  S.importing={n:0,total};render();
+  S.importing={n:0,total};render();busy(`Importando 0 de ${total}…`);
   try{
     for(const [t,rows] of Object.entries(by)){
-      for(let i=0;i<rows.length;i+=200){const {error}=await sb.from(t).upsert(rows.slice(i,i+200));if(error)throw error;S.importing.n+=Math.min(200,rows.length-i);render()}
+      for(let i=0;i<rows.length;i+=200){const {error}=await sb.from(t).upsert(rows.slice(i,i+200));if(error)throw error;S.importing.n+=Math.min(200,rows.length-i);busyMsg(`Importando ${S.importing.n} de ${total}…`);render()}
     }
+    if(aBorrar.length)busyMsg("Borrando lo reemplazado…");
     for(const b of aBorrar){const {error}=await sb.from(b.t).delete().eq("id",b.id);if(error)throw error}
     if(cfgMerge){const {id:_i,_por:_p,...resto}=S.cfg;const nx={...resto,...cfgMerge};if(cfgMerge.inicioCajas)nx.inicioCajas={...(resto.inicioCajas||{}),...cfgMerge.inicioCajas};await db.doc("config/general").set(nx)}
-    S.importing=null;await cargarTodo();toast("Listo: "+total+" registros cargados");render();
-  }catch(e){S.importing=null;toast("Se cortó la carga. Probá de nuevo: no se duplica nada.");render()}
+    busyMsg("Actualizando la pantalla…");S.importing=null;await cargarTodo();busyEnd(true,`Listo: ${total} registros cargados`);toast("Listo: "+total+" registros cargados");render();
+  }catch(e){S.importing=null;busyEnd(false,"Se cortó la carga");toast("Se cortó la carga. Probá de nuevo: no se duplica nada.");render()}
 }
 
 /* ---------- exportar ---------- */
@@ -1604,11 +1624,11 @@ function archivosHtml(key,cats,titulo,donde){
 function bindArchivos(key,cats){
   const catNow=()=>S.filt["cat:"+key]||cats[0][0];
   document.querySelectorAll("[data-legcat]").forEach(b=>b.onclick=()=>{S.filt["cat:"+key]=b.dataset.legcat;render()});
-  const up=$("#legUp");if(up)up.onchange=async()=>{const fs=[...up.files];if(!fs.length)return;const cat=catNow();let ok=0,bad=0;
-    for(const [i,f] of fs.entries()){$("#legProg").innerHTML=`<div class="banner">Subiendo ${i+1} de ${fs.length}: ${esc(f.name)}…</div>`;
+  const up=$("#legUp");if(up)up.onchange=async()=>{const fs=[...up.files];if(!fs.length)return;const cat=catNow();let ok=0,bad=0;busy(`Subiendo 1 de ${fs.length}…`);
+    for(const [i,f] of fs.entries()){$("#legProg").innerHTML=`<div class="banner">Subiendo ${i+1} de ${fs.length}: ${esc(f.name)}…</div>`;busyMsg(`Subiendo ${i+1} de ${fs.length}…`);
       const {error}=await sb.storage.from("legajos").upload(`${key}/${cat}/${Date.now()}_${safeName(f.name)}`,f,{contentType:f.type||undefined,upsert:false});
       error?bad++:ok++}
-    toast(bad?`Se subieron ${ok}. ${bad} no se pudieron subir (máximo 50 MB cada uno).`:`${ok} archivo${ok===1?"":"s"} subido${ok===1?"":"s"}`);cargarArchivos(key,cats)};
+    busyEnd(!bad||!!ok,bad?`Subidos ${ok} de ${fs.length}`:"Listo");toast(bad?`Se subieron ${ok}. ${bad} no se pudieron subir (máximo 50 MB cada uno).`:`${ok} archivo${ok===1?"":"s"} subido${ok===1?"":"s"}`);cargarArchivos(key,cats)};
   document.querySelectorAll("[data-open]").forEach(b=>b.onclick=async()=>{const w=window.open("","_blank");
     const {data,error}=await sb.storage.from("legajos").createSignedUrl(`${key}/${catNow()}/${b.dataset.open}`,600);
     if(error||!data){if(w)w.close();return toast("No se pudo abrir el archivo")}if(w)w.location=data.signedUrl;else location.href=data.signedUrl});
@@ -1810,10 +1830,11 @@ setInterval(async()=>{if(S.auth==="in"&&Date.now()-ultimaActividad>INACTIVIDAD_M
 async function copiaSeguridad(){
   if(!isAdmin())return;
   const out={app:"Sinner Construcciones",fecha:new Date().toISOString(),tablas:{}};
-  try{for(const t of Object.keys(TABLAS)){let all=[];for(let from=0;;from+=1000){const {data,error}=await sb.from(t).select("id,data,creado_por,actualizado").range(from,from+999);if(error){if(from===0&&(t==="cierres"||t==="agenda"||t==="stock")){all=null;break}throw error}all=all.concat(data);if(data.length<1000)break}out.tablas[t]=all}
+  if(_busyOn)return;busy("Armando la copia de seguridad…");
+  try{for(const t of Object.keys(TABLAS)){busyMsg("Descargando "+t+"…");let all=[];for(let from=0;;from+=1000){const {data,error}=await sb.from(t).select("id,data,creado_por,actualizado").range(from,from+999);if(error){if(from===0&&(t==="cierres"||t==="agenda"||t==="stock")){all=null;break}throw error}all=all.concat(data);if(data.length<1000)break}out.tablas[t]=all}
     const a=document.createElement("a");a.href=URL.createObjectURL(new Blob([JSON.stringify(out)],{type:"application/json"}));a.download=`sinner_copia_${hoy()}.json`;document.body.appendChild(a);a.click();setTimeout(()=>{URL.revokeObjectURL(a.href);a.remove()},1000);
-    toast("Copia descargada. Guardala en un lugar privado.");
-  }catch(e){toast("No se pudo armar la copia")}
+    busyEnd(true,"Copia descargada");toast("Copia descargada. Guardala en un lugar privado.");
+  }catch(e){busyEnd(false,"No se pudo armar la copia");toast("No se pudo armar la copia")}
 }
 
 /* ---------- conexión a Supabase ---------- */
@@ -3157,6 +3178,7 @@ function openPresMS(p){const e=!!p;const next=(S.presMS||[]).reduce((a,x)=>Math.
     $("#fms").onsubmit=async ev=>{ev.preventDefault();const L=leer();if(!L.precioDueno)return toast("Falta el precio del dueño");
       const {id,_por,...prev}=p;const d={...prev,...L,unidad:"suelo",numero:p.numero,fecha:$("#ms_f").value,cliente:$("#ms_cli").value.trim(),trabajo:$("#ms_tr").value.trim(),lugar:$("#ms_lu").value.trim(),interno:$("#ms_int").value,detalle:$("#ms_det").value.trim(),dueno:$("#ms_due").value,estado:$("#ms_est").value,creado:p.creado||Date.now()};
       const k=calcMS(d);d.total=k.total;d.margen=k.com;
+      if(fa.nuevos.length)busy("Subiendo archivos…");
       const subidos=[];for(const f of fa.nuevos){const path=`suelo/presupuesto-${d.numero}/${Date.now()}_${f.name.replace(/[^\w.\-]+/g,"_")}`;const {error}=await sb.storage.from("legajos").upload(path,f,{upsert:false});if(error){toast("No se pudo subir "+f.name);continue}subidos.push({path,nombre:f.name,tam:f.size})}
       d.archivos=[...fa.ya,...subidos];
       try{await save("presupuestos",p.id,d);closeSheet();toast(d.estado==="aprobado"?"Guardado · aprobado ✓":"Presupuesto guardado")}catch(err){toast(errMsg(err))}};
