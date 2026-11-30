@@ -129,7 +129,7 @@ function saldoObra(o,r){const ad=adicDe(o);if(!o.contratoUsd&&!ad.usd&&!ad.ars)r
 const aUsd=n=>{const b=num(S.cfg.cotizacion);return b?"≈ "+fmtU(Math.round(n/b)):""};
 
 /* ---------- navegación ---------- */
-const VERSION="27/11 16:13";
+const VERSION="30/11 09:19";
 const VIEWS=["tarjetas","usd","fede","portada","inicio","cierre","empresa","sueldos","legajo","clientes","cliente","proveedores","proveedor","caja","jornales","bitacora","obras","presupuestos","buscar","encargados","proyeccion","agenda","sec-inicio","sec-dinero","sec-obras","sec-personal","sec-empresa","sec-admin","ms","msd","general","pronto","stock"];
 const VIEWS_ENC=["portada","inicio","caja","cierre","jornales","bitacora","agenda","stock"];
 const isEnc=()=>S.rol==="encargado";
@@ -3101,7 +3101,7 @@ function vMS(){
     <section class="card stat" style="margin:0"><div class="lbl">Margen Sinner</div><div class="num pos">${fmt(b.margen)}</div><div class="note" style="margin:0">${b.base?Math.round(b.margen/b.base*1000)/10+"% sobre el precio de los dueños":""}</div></section></div>
   <div class="chips">${[["","Todos"],...EST_MS.map(x=>[x[0],x[1]])].map(([k,l])=>`<button class="chip" aria-pressed="${est===k}" data-msest="${k}">${l}</button>`).join("")}</div>
   <div class="list">${L.map(p=>{const c=calcMS(p);const ap=p.estado==="aprobado";const cob=ap?cobradoMS(p):0,pag=ap?pagadoMS(p):0;
-    return `<div class="item" style="cursor:default;display:block"><div class="row between" style="gap:8px;align-items:flex-start"><span><span class="t">N° ${esc(String(p.numero||""))} · ${esc(p.trabajo||"")}</span><br><span class="s">${esc(fdate(p.fecha))} · ${esc(p.cliente||"")} · máquinas de ${esc(p.dueno||"")}</span></span>
+    return `<div class="item" style="cursor:default;display:block"><div class="row between" style="gap:8px;align-items:flex-start"><span><span class="t">N° ${esc(String(p.numero||""))} · ${esc(p.trabajo||"")}</span><br><span class="s">${esc(fdate(p.fecha))} · ${esc(p.cliente||"")} · máquinas de ${esc(p.dueno||"")}${(p.archivos||[]).length?" · 📎 "+p.archivos.length:""}</span></span>
       <span style="text-align:right"><b>${fmt(c.total)}</b><br>${pillMS(p.estado)}</span></div>
       <div class="note" style="margin:4px 0 0">Dueño ${fmt(c.base)} + comisión ${fmt(c.com)} (${c.pct}%) = ${fmt(c.neto)}${c.iva?` + IVA ${fmt(c.iva)}`:""}</div>
       ${ap?`<div class="note" style="margin:2px 0 0">Cobrado ${fmt(cob)} de ${fmt(c.total)} · Pagado a ${esc(p.dueno)} ${fmt(pag)} de ${fmt(c.base)}</div>`:""}
@@ -3138,16 +3138,27 @@ function openPresMS(p){const e=!!p;const next=(S.presMS||[]).reduce((a,x)=>Math.
       <label class="f">Comisión Sinner<span class="row" style="gap:6px"><select id="ms_ct" style="width:80px"><option value="pct" ${p.comTipo!=="monto"?"selected":""}>%</option><option value="monto" ${p.comTipo==="monto"?"selected":""}>$</option></select><input id="ms_com" inputmode="decimal" value="${esc(String(p.comision??""))}" style="flex:1"></span></label>
       <label class="f">IVA<select id="ms_iva">${IVAS.map(([v,l])=>`<option value="${v}" ${+p.iva===v?"selected":""}>${l}</option>`).join("")}</select></label></div>
       <div id="ms_tot" class="note" style="margin:0"></div></div>
+    <div class="f" style="display:flex;flex-direction:column;gap:6px;font-size:13px;font-weight:600;color:var(--muted)">📎 Archivos (presupuesto del dueño, planos, fotos, PDF…)
+      <div id="ms_files" style="display:flex;flex-direction:column;gap:4px;font-weight:400"></div>
+      <label class="btn sm" style="cursor:pointer;align-self:flex-start">+ Adjuntar archivos<input type="file" id="ms_fin" multiple style="display:none"></label></div>
     <label class="f">Estado<select id="ms_est">${EST_MS.map(([k,l])=>`<option value="${k}" ${(p.estado||"espera")===k?"selected":""}>${l}</option>`).join("")}</select></label>
     <div class="row between">${e?`<button type="button" class="btn danger" id="ms_del">Borrar</button>`:"<span></span>"}<button class="btn pri" type="submit">Guardar</button></div></form>`,sh=>{
     sh.querySelector("[data-close]").onclick=closeSheet;
     const leer=()=>({precioDueno:num($("#ms_base").value)||0,comTipo:$("#ms_ct").value,comision:num($("#ms_com").value)||0,iva:+$("#ms_iva").value});
     const tot=()=>{const k=calcMS(leer());$("#ms_tot").innerHTML=`Dueño ${fmt(k.base)} + comisión ${fmt(k.com)} = <b>${fmt(k.neto)}</b>${k.iva?` + IVA ${fmt(k.iva)}`:""} → <b style="font-size:16px">Precio al cliente ${fmt(k.total)}</b>`};
+    const fa={ya:[...(p.archivos||[])],nuevos:[]};
+    const pintarF=()=>{$("#ms_files").innerHTML=[...fa.ya.map((a,i)=>`<div class="row between"><button type="button" class="btn sm" data-fver="${i}" style="text-align:left">📄 ${esc(a.nombre)}</button><button type="button" class="btn sm" data-fq="${i}" aria-label="Quitar">✕</button></div>`),...fa.nuevos.map((f,i)=>`<div class="row between"><span>⏳ ${esc(f.name)} <span class="note">(se sube al guardar)</span></span><button type="button" class="btn sm" data-fqn="${i}" aria-label="Quitar">✕</button></div>`)].join("")||`<span class="note" style="margin:0">Sin archivos</span>`;
+      $("#ms_files").querySelectorAll("[data-fver]").forEach(b=>b.onclick=async()=>{const a=fa.ya[+b.dataset.fver];const {data}=await sb.storage.from("legajos").createSignedUrl(a.path,3600);if(data&&data.signedUrl)window.open(data.signedUrl,"_blank");else toast("No se pudo abrir")});
+      $("#ms_files").querySelectorAll("[data-fq]").forEach(b=>b.onclick=()=>{fa.ya.splice(+b.dataset.fq,1);pintarF()});
+      $("#ms_files").querySelectorAll("[data-fqn]").forEach(b=>b.onclick=()=>{fa.nuevos.splice(+b.dataset.fqn,1);pintarF()})};
+    pintarF();$("#ms_fin").onchange=ev=>{fa.nuevos.push(...ev.target.files);ev.target.value="";pintarF()};
     ["#ms_base","#ms_com"].forEach(x=>$(x).oninput=tot);["#ms_ct","#ms_iva"].forEach(x=>$(x).onchange=tot);tot();
     if(e)$("#ms_del").onclick=async ev=>{const b=ev.target;if(!b.dataset.sure){b.dataset.sure=1;b.textContent="Tocá de nuevo para borrar";return}try{await db.collection("presupuestos").doc(p.id).delete();closeSheet();toast("Borrado")}catch(err){toast(errMsg(err))}};
     $("#fms").onsubmit=async ev=>{ev.preventDefault();const L=leer();if(!L.precioDueno)return toast("Falta el precio del dueño");
       const {id,_por,...prev}=p;const d={...prev,...L,unidad:"suelo",numero:p.numero,fecha:$("#ms_f").value,cliente:$("#ms_cli").value.trim(),trabajo:$("#ms_tr").value.trim(),lugar:$("#ms_lu").value.trim(),interno:$("#ms_int").value,detalle:$("#ms_det").value.trim(),dueno:$("#ms_due").value,estado:$("#ms_est").value,creado:p.creado||Date.now()};
       const k=calcMS(d);d.total=k.total;d.margen=k.com;
+      const subidos=[];for(const f of fa.nuevos){const path=`suelo/presupuesto-${d.numero}/${Date.now()}_${f.name.replace(/[^\w.\-]+/g,"_")}`;const {error}=await sb.storage.from("legajos").upload(path,f,{upsert:false});if(error){toast("No se pudo subir "+f.name);continue}subidos.push({path,nombre:f.name,tam:f.size})}
+      d.archivos=[...fa.ya,...subidos];
       try{await save("presupuestos",p.id,d);closeSheet();toast(d.estado==="aprobado"?"Guardado · aprobado ✓":"Presupuesto guardado")}catch(err){toast(errMsg(err))}};
   })}
 function openCfgMS(){openSheet(`<form id="fmc" style="display:flex;flex-direction:column;gap:12px">${sheetHead("Ajustes · Movimiento de Suelo")}
