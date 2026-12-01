@@ -129,7 +129,7 @@ function saldoObra(o,r){const ad=adicDe(o);if(!o.contratoUsd&&!ad.usd&&!ad.ars)r
 const aUsd=n=>{const b=num(S.cfg.cotizacion);return b?"≈ "+fmtU(Math.round(n/b)):""};
 
 /* ---------- navegación ---------- */
-const VERSION="30/11 13:29";
+const VERSION="01/12 10:40";
 const VIEWS=["tarjetas","usd","fede","portada","inicio","cierre","empresa","sueldos","legajo","clientes","cliente","proveedores","proveedor","caja","jornales","bitacora","obras","presupuestos","buscar","encargados","proyeccion","agenda","sec-inicio","sec-dinero","sec-obras","sec-personal","sec-empresa","sec-admin","ms","msd","general","pronto","stock"];
 const VIEWS_ENC=["portada","inicio","caja","cierre","jornales","bitacora","agenda","stock"];
 const isEnc=()=>S.rol==="encargado";
@@ -141,11 +141,11 @@ $("#srchBtn").addEventListener("click",()=>{location.hash="buscar"});
 
 function render(){
   if(S.auth!=="in"){
-    document.body.classList.remove("conMenu");    $("#tabs").style.display="none";$("#menuBtn").style.display="none";cerrarMenu();$("#blueBtn").style.display="none";$("#srchBtn").style.display="none";$("#outBtn").style.display=S.auth==="pending"?"":"none";
+    document.body.classList.remove("conMenu");    $("#tabs").style.display="none";$("#menuBtn").style.display="none";cerrarMenu();$("#blueBtn").style.display="none";$("#srchBtn").style.display="none";$("#outBtn").style.display=S.auth==="pending"?"":"none";$("#novBtn").style.display="none";
     $("#view").innerHTML=vLogin();bindLogin();return}
   const enc=isEnc();
   document.body.classList.add("conMenu");pintarMenu();
-  $("#tabs").style.display="";$("#menuBtn").style.display="";$("#outBtn").style.display="";$("#srchBtn").style.display=enc?"none":"";$("#blueBtn").style.display=enc?"none":"";
+  $("#tabs").style.display="";$("#menuBtn").style.display="";$("#outBtn").style.display="";$("#srchBtn").style.display=enc?"none":"";$("#blueBtn").style.display=enc?"none":"";pintarNov();
   document.querySelectorAll("#tabs button").forEach(b=>{b.style.display=enc&&!VIEWS_ENC.includes(b.dataset.v)?"none":"";if(b.dataset.v==="caja")b.textContent=enc?"Gastos":"Caja"});
   $("#tabs").style.gridTemplateColumns=`repeat(${enc?4:7},1fr)`;
   if(!enc&&unidadActual()!=="cons")$("#tabs").style.display="none";
@@ -1878,6 +1878,7 @@ async function iniciar(session,force){
   let pend=new Set(),tm=null;
   sb.channel("cambios").on("postgres_changes",{event:"*",schema:"public"},p=>{if(!(p.table in TABLAS))return;pend.add(p.table);clearTimeout(tm);
     tm=setTimeout(async()=>{const ts=[...pend];pend.clear();for(const t of ts){try{await cargarTabla(t)}catch(e){}}safeRender()},400)}).subscribe();
+  iniciarNovedades();
 }
 render();
 if(configurado()){
@@ -3070,6 +3071,80 @@ async function activarAvisos(){
 async function desactivarAvisos(){try{const r=await navigator.serviceWorker.getRegistration();const sub=r&&await r.pushManager.getSubscription();
   if(sub){await sb.from("push_subs").delete().eq("endpoint",sub.endpoint);await sub.unsubscribe()}S.avisos="off";render();toast("Avisos desactivados en este celular")}catch(e){toast(errMsg(e))}}
 
+
+/* ---------- novedades (campanita de administración) ---------- */
+S.novs=[];S.novVista=null;S.novCel=true;S.novFiltro="todas";S.novOk=false;
+const NOV_QUE={bitacora:["📒","la bitácora","{n} bitácoras"],jornales:["👷","jornales","jornales ({n} cargas)"],cierres:["🔒","un cierre de caja","{n} cierres de caja"],movimientos:["💵","un movimiento","{n} movimientos"]};
+const NOV_VISTA={bitacora:"bitacora",jornales:"jornales",cierres:"cierre",movimientos:"caja"};
+const NOV_FILTROS=[["todas","Todas"],["bitacora","Bitácora"],["jornales","Jornales"],["movimientos","Caja"],["cierres","Cierres"]];
+const novQueMov=d=>d.tipo==="egreso"?"un gasto":d.tipo==="ingreso"?"un ingreso":d.tipo==="pase"?"un pase entre cajas":d.tipo==="cambio"?"un cambio de dólares":d.tipo==="pagoTarjeta"?"un pago de tarjeta":"un movimiento";
+function novDetalle(n){const d=n.data||{},obra=n.obra_nombre||"",p=[];
+  if(n.tabla==="bitacora"){if(obra)p.push(obra);if(d.fecha)p.push(fdate(d.fecha));
+    if(d.trabajo==="si")p.push("se trabajó");else if(d.trabajo==="no")p.push("no se trabajó"+(d.motivo?": "+d.motivo:""));else if(d.trabajo)p.push("trabajo parcial"+(d.motivo?": "+d.motivo:""))}
+  else if(n.tabla==="jornales"){if(obra)p.push(obra);if(d.fecha)p.push(fdate(d.fecha));if(d.cantidad)p.push(d.cantidad+" jornal"+(+d.cantidad===1?"":"es"))}
+  else if(n.tabla==="cierres"){if(d.caja)p.push("Caja "+d.caja);if(d.fecha)p.push(fdate(d.fecha))}
+  else{p.push(d.moneda==="USD"?"US$ "+(+d.usd||0).toLocaleString("es-AR"):fmt(d.monto));const t=d.detalle||d.categoria;if(t)p.push(String(t).slice(0,70));
+    if(d.tipo==="pase"&&d.cajaDestino)p.push((d.caja||"")+" → "+d.cajaDestino);else if(obra)p.push(obra);else if(d.caja)p.push("Caja "+d.caja)}
+  return p.join(" · ")}
+function novTitulo(g,html){const n=g[0],q=NOV_QUE[n.tabla]||NOV_QUE.movimientos,quien=n.actor_nombre||"Alguien";
+  const verbo=n.accion==="baja"?"borró":n.accion==="cambio"?"corrigió":n.tabla==="cierres"?"hizo":"cargó";
+  const que=g.length>1?q[2].replace("{n}",g.length):n.tabla==="movimientos"?novQueMov(n.data||{}):q[1];
+  const ico=n.accion==="baja"?"🗑️":n.accion==="cambio"?"✏️":q[0];
+  return {ico,txt:html?`<b>${esc(quien)}</b> ${verbo} ${esc(que)}`:`${quien} ${verbo} ${que}`}}
+/* agrupa cargas seguidas de la misma persona, tipo, acción y obra (por ej. una importación) */
+function novGrupos(L){const out=[];for(const n of L){const g=out[out.length-1],a=g&&g[g.length-1];
+    if(a&&a.actor===n.actor&&a.tabla===n.tabla&&a.accion===n.accion&&(a.obra||"")===(n.obra||"")&&Math.abs(new Date(a.ts)-new Date(n.ts))<15*60e3)g.push(n);else out.push([n])}
+  return out}
+const novNueva=n=>n.actor!==S.uid&&S.novVista&&n.ts>S.novVista;
+function novCuando(ts){const d=new Date(ts),h=d.toLocaleTimeString("es-AR",{hour:"2-digit",minute:"2-digit"});
+  const hoy=new Date();hoy.setHours(0,0,0,0);const dia=new Date(d);dia.setHours(0,0,0,0);const dd=Math.round((hoy-dia)/864e5);
+  return (dd===0?"Hoy":dd===1?"Ayer":d.toLocaleDateString("es-AR",{day:"2-digit",month:"2-digit"}))+" "+h}
+function pintarNov(){const b=$("#novBtn");if(!b)return;
+  if(!S.novOk||isEnc()||S.auth!=="in"){b.style.display="none";return}
+  b.style.display="";const c=S.novs.filter(novNueva).length,bd=$("#novBadge");
+  bd.hidden=!c;bd.textContent=c>99?"99+":c;b.setAttribute("aria-label",c?`Novedades: ${c} sin ver`:"Novedades")}
+async function iniciarNovedades(){if(S.rol!=="admin"||S.novIni)return;S.novIni=true;
+  try{const [a,b]=await Promise.all([sb.from("novedades").select("*").order("ts",{ascending:false}).limit(250),
+      sb.from("novedades_vistas").select("*").eq("user_id",S.uid).maybeSingle()]);
+    if(a.error)return; /* todavía no se corrió el SQL 13 */
+    S.novOk=true;S.novs=a.data||[];
+    if(b.data){S.novVista=b.data.hasta;S.novCel=b.data.celular!==false}
+    else{S.novVista=new Date().toISOString();await sb.from("novedades_vistas").upsert({user_id:S.uid,hasta:S.novVista})}
+    pintarNov();
+    sb.channel("novedades").on("postgres_changes",{event:"INSERT",schema:"public",table:"novedades"},p=>{const n=p.new;
+      if(!n||S.novs.some(x=>x.id===n.id))return;S.novs.unshift(n);if(S.novs.length>400)S.novs.length=400;pintarNov();
+      if(novAbierta())pintarNovSheet();else if(n.actor!==S.uid)toast("🔔 "+novTitulo([n]).txt)}).subscribe();
+  }catch(_){}}
+const novAbierta=()=>$("#sheetBg").classList.contains("open")&&!!$("#sheet").querySelector("#novSheet");
+function novSwitchHtml(){
+  if(!soportaPush())return "";
+  if(esIOS()&&!instalada())return `<div class="novSw"><span>📱 Para recibirlas en el iPhone, instalá la app (Safari → Compartir → “Agregar a inicio”) y abrila desde ese ícono.</span></div>`;
+  if(S.avisos==="denegado")return `<div class="novSw"><span>🔕 Las notificaciones están bloqueadas para la app en este celular. Activalas en los ajustes del navegador.</span></div>`;
+  if(S.avisos!=="on")return `<div class="novSw"><span style="flex:1">📱 Que me lleguen al celular aunque tenga la app cerrada</span><button class="btn pri sm" type="button" id="nov_act">Activar</button></div>`;
+  return `<label class="novSw"><span style="flex:1">📱 Que me lleguen al celular</span><input type="checkbox" id="nov_cel" ${S.novCel?"checked":""} style="width:20px;height:20px"></label>`}
+function pintarNovSheet(){const sh=$("#sheet");if(!sh.querySelector("#novSheet"))return;
+  const L=S.novs.filter(n=>S.novFiltro==="todas"||n.tabla===S.novFiltro),G=novGrupos(L).slice(0,80);
+  sh.querySelector("#novChips").innerHTML=NOV_FILTROS.map(([k,t])=>`<button class="chip" type="button" aria-pressed="${S.novFiltro===k}" data-nf="${k}">${t}</button>`).join("");
+  sh.querySelector("#novLista").innerHTML=G.length?G.map((g,i)=>{const n=g[0],t=novTitulo(g,true),nueva=g.some(x=>x.ts>S.novPrev&&x.actor!==S.uid);
+      const sub=g.length>1?[n.obra_nombre,novCuando(g[g.length-1].ts)+" a "+novCuando(n.ts).split(" ").pop()].filter(Boolean).join(" · "):[novCuando(n.ts),novDetalle(n)].filter(Boolean).join(" · ");
+      return `<button type="button" class="novItem${nueva?" nueva":""}" data-ni="${i}"><span class="ico">${t.ico}</span><span style="flex:1"><span>${t.txt}</span><div class="sub">${esc(sub)}</div></span>${nueva?'<span class="pt"></span>':""}</button>`}).join("")
+    :`<div class="empty" style="padding:18px 4px;color:var(--muted)">Todavía no hay novedades${S.novFiltro==="todas"?"":" de este tipo"}. Apenas alguien cargue algo, aparece acá.</div>`;
+  sh.querySelector("#novCel").innerHTML=novSwitchHtml();
+  sh.querySelectorAll("[data-nf]").forEach(b=>b.onclick=()=>{S.novFiltro=b.dataset.nf;pintarNovSheet()});
+  sh.querySelectorAll("[data-ni]").forEach(b=>b.onclick=()=>{const n=G[+b.dataset.ni][0];closeSheet();location.hash=NOV_VISTA[n.tabla]||"portada"});
+  const ac=sh.querySelector("#nov_act");if(ac)ac.onclick=async()=>{await activarAvisos();await estadoAvisos();
+    S.novCel=true;await sb.from("novedades_vistas").upsert({user_id:S.uid,hasta:S.novVista,celular:true});pintarNovSheet()};
+  const cb=sh.querySelector("#nov_cel");if(cb)cb.onchange=async()=>{S.novCel=cb.checked;
+    const {error}=await sb.from("novedades_vistas").upsert({user_id:S.uid,hasta:S.novVista,celular:S.novCel});
+    toast(error?"No se pudo guardar":S.novCel?"🔔 Te van a llegar al celular":"Ya no te llegan al celular")}}
+async function abrirNov(){
+  S.novPrev=S.novVista||"";
+  openSheet(`<div id="novSheet" style="display:flex;flex-direction:column;gap:10px">${sheetHead("Novedades")}<div class="chips" id="novChips"></div><div id="novLista"></div><div id="novCel"></div></div>`,
+    sh=>{sh.querySelector("[data-close]").onclick=closeSheet;pintarNovSheet()});
+  S.novVista=new Date().toISOString();pintarNov();
+  sb.from("novedades_vistas").upsert({user_id:S.uid,hasta:S.novVista,celular:S.novCel}).then(()=>{});
+  try{await estadoAvisos()}catch(_){}if(novAbierta())pintarNovSheet()}
+$("#novBtn").addEventListener("click",abrirNov);
 
 /* ---------- aviso de versión nueva ---------- */
 async function revisarVersion(){try{const r=await fetch("version.json?t="+Date.now(),{cache:"no-store"});if(!r.ok)return;const j=await r.json();

@@ -6,6 +6,9 @@
 // - accion "enviar": la llama el reloj de la base (cada 5 minutos) y manda lo que corresponda:
 //     · resumen del día a partir de las 8:00 (una vez por día y por persona)
 //     · aviso 30 minutos antes de cada pendiente con hora
+//     · y, por las dudas, las novedades que hayan quedado sin mandar
+// - accion "novedades": la llama la base apenas alguien carga algo (SQL 13) y avisa
+//     a los administradores (menos al que lo cargó): bitácora, jornales, gastos, cierres.
 import { createClient } from "jsr:@supabase/supabase-js@2";
 import webpush from "npm:web-push@3.6.7";
 
@@ -51,9 +54,12 @@ Deno.serve(async (req) => {
   }
   if (!cl) return json({ error: "No se pudieron preparar las claves" }, 500, h);
   if (body.accion === "clave") return json({ publica: cl.publica }, 200, h);
-  if (body.accion !== "enviar") return json({ error: "Acción desconocida" }, 400, h);
+  if (body.accion !== "enviar" && body.accion !== "novedades") return json({ error: "Acción desconocida" }, 400, h);
 
   webpush.setVapidDetails("mailto:info@sinnerconstrucciones.com", cl.publica, cl.privada);
+  let envNov = 0;
+  try { envNov = await enviarNovedades(db); } catch (_) { /* si la tabla todavía no existe, sigue */ }
+  if (body.accion === "novedades") return json({ ok: true, enviados: envNov }, 200, h);
   const { fecha: hoy, min: ahora } = ahoraCba();
 
   const [{ data: subs }, { data: perfiles }, { data: ag }] = await Promise.all([
@@ -109,3 +115,100 @@ Deno.serve(async (req) => {
   await db.from("push_log").delete().lt("ts", new Date(Date.now() - 10 * 864e5).toISOString());
   return json({ ok: true, enviados }, 200, h);
 });
+
+// ---------- Novedades (campanita): avisar a los administradores al instante ----------
+const plata = (n: unknown) => "$ " + Math.round(Number(n) || 0).toLocaleString("es-AR");
+const fDia = (f: string) => (f && f.length >= 10 ? f.slice(8, 10) + "/" + f.slice(5, 7) : "");
+const QUE: Record<string, [string, string, string]> = { // [emoji, singular, plural]
+  bitacora: ["📒", "la bitácora", "{n} bitácoras"],
+  jornales: ["👷", "jornales", "jornales ({n} cargas)"],
+  cierres: ["🔒", "un cierre de caja", "{n} cierres de caja"],
+  movimientos: ["💵", "un movimiento", "{n} movimientos"],
+};
+const VISTA: Record<string, string> = { bitacora: "bitacora", jornales: "jornales", cierres: "cierre", movimientos: "caja" };
+
+function queMov(d: Record<string, any>): string {
+  if (d.tipo === "egreso") return "un gasto";
+  if (d.tipo === "ingreso") return "un ingreso";
+  if (d.tipo === "pase") return "un pase entre cajas";
+  if (d.tipo === "cambio") return "un cambio de dólares";
+  if (d.tipo === "pagoTarjeta") return "un pago de tarjeta";
+  return "un movimiento";
+}
+function detalleNov(n: any): string {
+  const d = (n.data || {}) as Record<string, any>;
+  const obra = n.obra_nombre || "";
+  const p: string[] = [];
+  if (n.tabla === "bitacora") {
+    if (obra) p.push(obra);
+    if (d.fecha) p.push(fDia(d.fecha));
+    if (d.trabajo === "si") p.push("se trabajó");
+    else if (d.trabajo === "no") p.push("no se trabajó" + (d.motivo ? ": " + d.motivo : ""));
+    else if (d.trabajo) p.push("trabajo parcial" + (d.motivo ? ": " + d.motivo : ""));
+  } else if (n.tabla === "jornales") {
+    if (obra) p.push(obra);
+    if (d.fecha) p.push(fDia(d.fecha));
+    if (d.cantidad) p.push(d.cantidad + " jornal" + (Number(d.cantidad) === 1 ? "" : "es"));
+  } else if (n.tabla === "cierres") {
+    if (d.caja) p.push("Caja " + d.caja);
+    if (d.fecha) p.push(fDia(d.fecha));
+  } else {
+    p.push(d.moneda === "USD" ? "US$ " + (Number(d.usd) || 0).toLocaleString("es-AR") : plata(d.monto));
+    const txt = d.detalle || d.categoria;
+    if (txt) p.push(String(txt).slice(0, 60));
+    if (d.tipo === "pase" && d.cajaDestino) p.push((d.caja || "") + " → " + d.cajaDestino);
+    else if (obra) p.push(obra);
+    else if (d.caja) p.push("Caja " + d.caja);
+  }
+  return p.join(" · ");
+}
+function tituloNov(g: any[]): string {
+  const n = g[0];
+  const q = QUE[n.tabla] || QUE.movimientos;
+  const quien = n.actor_nombre || "Alguien";
+  const verbo = n.accion === "baja" ? "borró" : n.accion === "cambio" ? "corrigió" : (n.tabla === "cierres" ? "hizo" : "cargó");
+  const emo = n.accion === "baja" ? "🗑️" : n.accion === "cambio" ? "✏️" : q[0];
+  const que = g.length > 1 ? q[2].replace("{n}", String(g.length)) : (n.tabla === "movimientos" ? queMov(n.data || {}) : q[1]);
+  return emo + " " + quien + " " + verbo + " " + que;
+}
+
+async function enviarNovedades(db: any): Promise<number> {
+  const { data: nov } = await db.from("novedades").update({ enviada: true }).eq("enviada", false).select("*");
+  if (!nov || !nov.length) return 0;
+  const recientes = nov.filter((n: any) => Date.now() - new Date(n.ts).getTime() < 2 * 3600e3);
+  if (!recientes.length) return 0;
+  const [{ data: subs }, { data: perfiles }, { data: vistas }] = await Promise.all([
+    db.from("push_subs").select("id,user_id,sub"),
+    db.from("perfiles").select("id,rol"),
+    db.from("novedades_vistas").select("user_id,celular"),
+  ]);
+  if (!subs || !subs.length) return 0;
+  const sinCel = new Set((vistas || []).filter((v: any) => v.celular === false).map((v: any) => v.user_id));
+  const admins = (perfiles || []).filter((p: any) => p.rol === "admin" && !sinCel.has(p.id)).map((p: any) => p.id);
+  // agrupar: misma persona, mismo tipo, misma acción y misma obra
+  const grupos = new Map<string, any[]>();
+  for (const n of recientes) {
+    const k = [n.actor, n.tabla, n.accion, n.obra || ""].join("|");
+    if (!grupos.has(k)) grupos.set(k, []);
+    grupos.get(k)!.push(n);
+  }
+  let enviados = 0;
+  for (const g of grupos.values()) {
+    const n = g[0];
+    const msg = {
+      title: tituloNov(g),
+      body: g.length > 1 ? (n.obra_nombre || "") : detalleNov(n),
+      tag: "nov-" + n.actor + "-" + n.tabla,
+      url: "./#" + (VISTA[n.tabla] || "portada"),
+    };
+    for (const uid of admins) {
+      if (uid === n.actor) continue;
+      for (const s of subs.filter((x: any) => x.user_id === uid)) {
+        try { await webpush.sendNotification(s.sub, JSON.stringify(msg)); enviados++; }
+        catch (e: any) { if (e && (e.statusCode === 404 || e.statusCode === 410)) await db.from("push_subs").delete().eq("id", s.id); }
+      }
+    }
+  }
+  await db.from("novedades").delete().lt("ts", new Date(Date.now() - 60 * 864e5).toISOString());
+  return enviados;
+}
