@@ -129,7 +129,7 @@ function saldoObra(o,r){const ad=adicDe(o);if(!o.contratoUsd&&!ad.usd&&!ad.ars)r
 const aUsd=n=>{const b=num(S.cfg.cotizacion);return b?"≈ "+fmtU(Math.round(n/b)):""};
 
 /* ---------- navegación ---------- */
-const VERSION="01/12 13:40";
+const VERSION="01/12 15:20";
 const VIEWS=["tarjetas","usd","fede","portada","inicio","cierre","empresa","sueldos","legajo","clientes","cliente","proveedores","proveedor","caja","jornales","bitacora","obras","presupuestos","buscar","encargados","proyeccion","agenda","sec-inicio","sec-dinero","sec-obras","sec-personal","sec-empresa","sec-admin","ms","msd","general","pronto","stock","posibles","posible"];
 const VIEWS_ENC=["portada","inicio","caja","cierre","jornales","bitacora","agenda","stock"];
 const isEnc=()=>S.rol==="encargado";
@@ -1877,7 +1877,7 @@ const POS_UN={cons:"🏗️ Construcciones",suelo:"🚜 Movimiento de Suelo"};
 const esPosible=c=>c.estado==="posible"||c.estado==="perdido";
 const cliConfirmados=()=>S.cli.filter(c=>!esPosible(c));
 const posUn=c=>c.unidad==="suelo"?"suelo":"cons";
-const pillPos=c=>{if(c.estado==="perdido")return `<span class="pill p-bad">Perdido</span>`;const x=POS_ETAPAS.find(y=>y[0]===(c.etapa||"nuevo"))||POS_ETAPAS[0];return `<span class="pill ${x[2]}">${x[1]}</span>`};
+const pillPos=c=>{if(c.estado==="perdido")return `<span class="pill p-mut">No concretado</span>`;const x=POS_ETAPAS.find(y=>y[0]===(c.etapa||"nuevo"))||POS_ETAPAS[0];return `<span class="pill ${x[2]}">${x[1]}</span>`};
 const posUlt=c=>{const s=(c.seguimiento||[]).map(x=>x.f).sort().pop();return s||(c.creado?new Date(c.creado).toISOString().slice(0,10):"")};
 const diasDesde=f=>f?Math.round((new Date(hoy()+"T12:00")-new Date(f+"T12:00"))/864e5):null;
 const presMSDe=c=>(S.presMS||[]).filter(p=>p.clienteId===c.id||(p.cliente&&norm(p.cliente)===norm(c.nombre)));
@@ -1908,11 +1908,11 @@ function vPosibles(){
   return `<div class="row between"><h2>🌱 Posibles clientes</h2><button class="btn pri sm" id="pos_new">+ Posible cliente</button></div>
   <div class="chips">${Object.entries(POS_UN).map(([k,l])=>`<button class="chip" aria-pressed="${un===k}" data-posu="${k}">${l}</button>`).join("")}</div>
   ${atras?`<div class="banner">📞 ${atras} para contactar hoy o atrasado${atras===1?"":"s"}.</div>`:""}
-  <div class="chips">${[["activos",`Todos (${act.length})`],...POS_ETAPAS.map(([k,l])=>[k,`${l} (${act.filter(c=>(c.etapa||"nuevo")===k).length})`]),["perdidos",`Perdidos (${perd.length})`]].map(([k,l])=>`<button class="chip" aria-pressed="${f===k}" data-pose="${k}">${l}</button>`).join("")}</div>
+  <div class="chips">${[["activos",`Todos (${act.length})`],...POS_ETAPAS.map(([k,l])=>[k,`${l} (${act.filter(c=>(c.etapa||"nuevo")===k).length})`]),["perdidos",`📁 No concretados (${perd.length})`]].map(([k,l])=>`<button class="chip" aria-pressed="${f===k}" data-pose="${k}">${l}</button>`).join("")}</div>
   ${deUn.length>6?`<input id="pos_q" placeholder="Buscar por nombre, teléfono o qué quiere" value="${esc(S.filt.posQ||"")}">`:""}
   <div class="list">${L.map(c=>{const u=posUlt(c),d=diasDesde(u);
     return `<button class="item" data-pos="${esc(c.id)}"><span class="t">${esc(c.nombre)}</span><span class="s">${[c.que,c.zona,c.telefono].filter(Boolean).map(esc).join(" · ")||"Sin datos"}${c.prox&&c.estado==="posible"?"<br>"+proxTxt(c):u?`<br>Último contacto ${d===0?"hoy":d===1?"ayer":"hace "+d+" días"}`:""}</span><span class="m">${pillPos(c)}${c.estimado?`<br><span class="s">${fmt(c.estimado)}</span>`:""}</span></button>`}).join("")
-    ||`<div class="empty">${f==="perdidos"?"No hay posibles clientes perdidos.":"Todavía no hay posibles clientes acá. Tocá “+ Posible cliente” para cargar el primero."}</div>`}</div>`}
+    ||`<div class="empty">${f==="perdidos"?"No hay posibles clientes no concretados.":"Todavía no hay posibles clientes acá. Tocá “+ Posible cliente” para cargar el primero."}</div>`}</div>`}
 
 function vPosible(){
   const c=S.cli.find(x=>x.id===S.posSel);
@@ -1927,7 +1927,7 @@ function vPosible(){
     ${c.que?`<div><b>Qué quiere:</b> ${esc(c.que)}</div>`:""}
     <div class="note" style="margin:0">${[c.origen&&"Vino por: "+c.origen,c.estimado&&"Estimado: "+fmt(c.estimado),c.creado&&"Cargado el "+fdate(new Date(c.creado).toISOString().slice(0,10))].filter(Boolean).map(esc).join(" · ")}</div>
     ${c.telefono?`<div><button class="btn sm" id="pos_wa">📲 Escribirle por WhatsApp</button></div>`:""}
-    ${perd?`<div class="banner">No avanzó${c.motivo?": "+esc(c.motivo):""}.</div>`:`<div class="chips">${POS_ETAPAS.map(([k,l])=>`<button class="chip" aria-pressed="${(c.etapa||"nuevo")===k}" data-posetapa="${k}">${l}</button>`).join("")}</div>`}
+    ${perd?`<div class="banner">📁 No concretado${c.motivo?": "+esc(c.motivo):""}.</div>`:`<div class="chips">${POS_ETAPAS.map(([k,l])=>`<button class="chip" aria-pressed="${(c.etapa||"nuevo")===k}" data-posetapa="${k}">${l}</button>`).join("")}</div>`}
   </section>
   <section class="card" style="display:flex;flex-direction:column;gap:8px"><h3>Seguimiento</h3>
     ${perd?"":`<div class="row" style="gap:6px;flex-wrap:wrap"><input id="pos_segT" placeholder="Ej: le mandé el presupuesto por WhatsApp" style="flex:1 1 220px"><input type="date" id="pos_segF" value="${hoy()}" style="width:auto"><button class="btn sm pri" id="pos_segAdd">Anotar</button></div>
@@ -1941,11 +1941,11 @@ function vPosible(){
   ${archivosHtml("clientes/"+c.id,POS_CATS,"Carpeta","de este posible cliente")}
   <section class="card" style="display:flex;flex-direction:column;gap:8px">
     ${perd?`<button class="btn" id="pos_react">↩️ Volver a posibles clientes</button>`
-    :isEnc()?`<p class="note" style="margin:0">✅ Cuando confirme, avisale a administración para pasarlo a Clientes y armar la obra.</p><button class="btn sm" id="pos_perd" style="align-self:center">No avanzó (pasar a Perdidos)</button>`
+    :isEnc()?`<p class="note" style="margin:0">✅ Cuando confirme, avisale a administración para pasarlo a Clientes y armar la obra.</p><button class="btn sm" id="pos_perd" style="align-self:center">No se concretó (pasar a No concretados)</button>`
     :`<h3>¿Confirmó?</h3>
     <button class="btn pri" id="pos_ok">✅ Confirmó: pasar a Clientes</button>
     ${un==="cons"?`<button class="btn" id="pos_obra">🏗️ Confirmó y arranca obra: pasar a Clientes y crear la obra</button>`:`<button class="btn" id="pos_okms">🚜 Confirmó: pasar a Clientes y aprobar su presupuesto</button>`}
-    <button class="btn sm" id="pos_perd" style="align-self:center">No avanzó (pasar a Perdidos)</button>`}
+    <button class="btn sm" id="pos_perd" style="align-self:center">No se concretó (pasar a No concretados)</button>`}
   </section>`}
 
 function openPosible(c,un){
@@ -2006,13 +2006,13 @@ function bindPosibles(V){
   const oms=$("#pos_okms");if(oms)oms.onclick=async()=>{const pend=presMSDe(c).filter(p=>(p.estado||"espera")==="espera");
     if(await confirmar("✅ Confirmó: pasó a Clientes")){for(const p of pend){const {id,_por,...r}=p;await db.collection("presupuestos").doc(id).set({...r,estado:"aprobado",clienteId:c.id})}
       if(pend.length)toast(`Ya es cliente · ${pend.length} presupuesto${pend.length===1?"":"s"} aprobado${pend.length===1?"":"s"}`);else toast("Ya es cliente. No tenía presupuestos esperando: armalo en Movimiento de Suelo.")}};
-  const pe=$("#pos_perd");if(pe)pe.onclick=()=>openSheet(`<form id="fperd" style="display:flex;flex-direction:column;gap:12px">${sheetHead("No avanzó")}
+  const pe=$("#pos_perd");if(pe)pe.onclick=()=>openSheet(`<form id="fperd" style="display:flex;flex-direction:column;gap:12px">${sheetHead("No se concretó")}
       <label class="f">Por qué (opcional)<input id="pd_m" placeholder="Ej: le pareció caro, eligió otra constructora, lo deja para más adelante"></label>
-      <p class="note" style="margin:0">Va a Perdidos con todo su historial y su carpeta. Si vuelve, lo reactivás desde ahí.</p>
-      <div class="row between"><span></span><button class="btn pri" type="submit">Pasar a Perdidos</button></div></form>`,sh=>{
+      <p class="note" style="margin:0">Pasa a la carpeta “No concretados” con todo su historial y sus archivos. Si vuelve, lo reactivás desde ahí.</p>
+      <div class="row between"><span></span><button class="btn pri" type="submit">Pasar a No concretados</button></div></form>`,sh=>{
       sh.querySelector("[data-close]").onclick=closeSheet;
       $("#fperd").onsubmit=async ev=>{ev.preventDefault();const m=$("#pd_m").value.trim();await posAgenda(c,"");
-        if(await guardarCli(c,{estado:"perdido",motivo:m,prox:"",agId:"",seguimiento:[...(c.seguimiento||[]),{f:hoy(),t:"No avanzó"+(m?": "+m:""),por:miNombre()}]})){closeSheet();toast("Pasó a Perdidos")}}});
+        if(await guardarCli(c,{estado:"perdido",motivo:m,prox:"",agId:"",seguimiento:[...(c.seguimiento||[]),{f:hoy(),t:"No se concretó"+(m?": "+m:""),por:miNombre()}]})){closeSheet();toast("Pasó a No concretados")}}});
   const re=$("#pos_react");if(re)re.onclick=async()=>{if(await guardarCli(c,{estado:"posible",motivo:"",seguimiento:[...(c.seguimiento||[]),{f:hoy(),t:"Se reactivó",por:miNombre()}]}))toast("De vuelta en posibles clientes")};
 }
 
