@@ -8,8 +8,8 @@
 //     · aviso 30 minutos antes de cada pendiente con hora
 //     · 20:00 (lun a sáb): a cada encargado que no cargó la bitácora del día en sus obras
 //     · y, por las dudas, las novedades que hayan quedado sin mandar
-// - accion "novedades": la llama la base apenas alguien carga algo (SQL 13) y avisa
-//     a los administradores (menos al que lo cargó): bitácora, jornales, gastos, cierres.
+// - accion "novedades": la llama la base apenas alguien carga algo (SQL 13) y le avisa
+//     solo a Tami (menos lo que carga ella): bitácora, jornales, gastos, cierres.
 import { createClient } from "jsr:@supabase/supabase-js@2";
 import webpush from "npm:web-push@3.6.7";
 
@@ -209,12 +209,14 @@ async function enviarNovedades(db: any): Promise<number> {
   if (!recientes.length) return 0;
   const [{ data: subs }, { data: perfiles }, { data: vistas }] = await Promise.all([
     db.from("push_subs").select("id,user_id,sub"),
-    db.from("perfiles").select("id,rol"),
+    db.from("perfiles").select("id,rol,nombre,usuario"),
     db.from("novedades_vistas").select("user_id,celular"),
   ]);
   if (!subs || !subs.length) return 0;
   const sinCel = new Set((vistas || []).filter((v: any) => v.celular === false).map((v: any) => v.user_id));
-  const admins = (perfiles || []).filter((p: any) => p.rol === "admin" && !sinCel.has(p.id)).map((p: any) => p.id);
+  // las novedades le llegan solo a Tami
+  const esTami = (p: any) => /^tam(i|ara)\b/i.test(String(p.nombre || "").trim()) || /^tam(i|ara)\b/i.test(String(p.usuario || "").trim());
+  const admins = (perfiles || []).filter((p: any) => p.rol === "admin" && esTami(p) && !sinCel.has(p.id)).map((p: any) => p.id);
   // agrupar: misma persona, mismo tipo, misma acción y misma obra
   const grupos = new Map<string, any[]>();
   for (const n of recientes) {

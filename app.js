@@ -129,7 +129,7 @@ function saldoObra(o,r){const ad=adicDe(o);if(!o.contratoUsd&&!ad.usd&&!ad.ars)r
 const aUsd=n=>{const b=num(S.cfg.cotizacion);return b?"≈ "+fmtU(Math.round(n/b)):""};
 
 /* ---------- navegación ---------- */
-const VERSION="01/12 13:10";
+const VERSION="01/12 13:25";
 const VIEWS=["tarjetas","usd","fede","portada","inicio","cierre","empresa","sueldos","legajo","clientes","cliente","proveedores","proveedor","caja","jornales","bitacora","obras","presupuestos","buscar","encargados","proyeccion","agenda","sec-inicio","sec-dinero","sec-obras","sec-personal","sec-empresa","sec-admin","ms","msd","general","pronto","stock","posibles","posible"];
 const VIEWS_ENC=["portada","inicio","caja","cierre","jornales","bitacora","agenda","stock"];
 const isEnc=()=>S.rol==="encargado";
@@ -3336,6 +3336,8 @@ async function desactivarAvisos(){try{const r=await navigator.serviceWorker.getR
 
 /* ---------- novedades (campanita de administración) ---------- */
 S.novs=[];S.novVista=null;S.novCel=true;S.novFiltro="todas";S.novOk=false;
+/* la campanita de novedades es solo para Tami */
+const esTami=p=>!!p&&(/^tam(i|ara)\b/i.test(String(p.nombre||"").trim())||/^tam(i|ara)\b/i.test(String(p.usuario||"").trim()));
 const NOV_QUE={bitacora:["📒","la bitácora","{n} bitácoras"],jornales:["👷","jornales","jornales ({n} cargas)"],cierres:["🔒","un cierre de caja","{n} cierres de caja"],movimientos:["💵","un movimiento","{n} movimientos"]};
 const NOV_VISTA={bitacora:"bitacora",jornales:"jornales",cierres:"cierre",movimientos:"caja"};
 const NOV_FILTROS=[["todas","Todas"],["bitacora","Bitácora"],["jornales","Jornales"],["movimientos","Caja"],["cierres","Cierres"]];
@@ -3365,7 +3367,7 @@ function pintarNov(){const b=$("#novBtn");if(!b)return;
   if(!S.novOk||isEnc()||S.auth!=="in"){b.style.display="none";return}
   b.style.display="";const c=S.novs.filter(novNueva).length,bd=$("#novBadge");
   bd.hidden=!c;bd.textContent=c>99?"99+":c;b.setAttribute("aria-label",c?`Novedades: ${c} sin ver`:"Novedades")}
-async function iniciarNovedades(){if(S.rol!=="admin"||S.novIni)return;S.novIni=true;
+async function iniciarNovedades(){if(S.rol!=="admin"||!esTami(S.perfil)||S.novIni)return;S.novIni=true;
   try{const [a,b]=await Promise.all([sb.from("novedades").select("*").order("ts",{ascending:false}).limit(250),
       sb.from("novedades_vistas").select("*").eq("user_id",S.uid).maybeSingle()]);
     if(a.error)return; /* todavía no se corrió el SQL 13 */
