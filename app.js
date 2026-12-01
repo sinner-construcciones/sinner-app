@@ -129,7 +129,7 @@ function saldoObra(o,r){const ad=adicDe(o);if(!o.contratoUsd&&!ad.usd&&!ad.ars)r
 const aUsd=n=>{const b=num(S.cfg.cotizacion);return b?"≈ "+fmtU(Math.round(n/b)):""};
 
 /* ---------- navegación ---------- */
-const VERSION="01/12 11:45";
+const VERSION="01/12 13:10";
 const VIEWS=["tarjetas","usd","fede","portada","inicio","cierre","empresa","sueldos","legajo","clientes","cliente","proveedores","proveedor","caja","jornales","bitacora","obras","presupuestos","buscar","encargados","proyeccion","agenda","sec-inicio","sec-dinero","sec-obras","sec-personal","sec-empresa","sec-admin","ms","msd","general","pronto","stock","posibles","posible"];
 const VIEWS_ENC=["portada","inicio","caja","cierre","jornales","bitacora","agenda","stock"];
 const isEnc=()=>S.rol==="encargado";
@@ -235,6 +235,7 @@ function vCaja(){
   }
   const enc=isEnc();
   return `<div class="row between"><h2>${enc?"Mis gastos":"Caja"}</h2>${dl&&!enc?`<button class="btn sm" id="expMov">Descargar CSV</button>`:""}</div>
+  ${!enc&&!S.cfg.catsV2&&S.movs.length?`<div class="card row between" style="gap:8px;border-color:var(--gold)"><span><b>Categorías nuevas de gastos</b><br><span class="note" style="margin:0">Pasá los gastos que ya estaban cargados a las categorías nuevas. Antes de hacer nada te muestra qué cambia.</span></span><button class="btn sm pri" id="catMig">Pasar ${cambiosCategorias().length} gastos</button></div>`:""}
   ${enc?`<div class="seg" style="max-width:420px"><button type="button" data-encv="caja" aria-pressed="${encM==="caja"}">Mi caja (${esc(miC||"sin asignar")})</button><button type="button" data-encv="obras" aria-pressed="${encM==="obras"}">Gastos de mis obras</button></div>
   <p class="note" style="margin:0">${encM==="caja"?`Saldo de tu caja: <b>${fmt(saldoCaja(miC))}</b>. Ves todo lo que entra y sale de tu caja.`:"Todos los gastos de tus obras, de cualquier caja. Solo podés corregir lo que cargaste vos."}</p>`:""}
   <label class="f">Buscar<input id="cajaQ" type="search" value="${esc(f.cq||"")}" placeholder="Ej: contenedor, Dick Haus, adelanto Yoni, 85000, Santa Rosa"></label>
@@ -408,10 +409,11 @@ const ubicNombre=u=>!u||u==="galpon"?"Depósito / Galpón":u==="persona"?"Presta
 const esVeh=i=>i&&i.clase==="vehiculo";
 const herrs=()=>S.inv.filter(i=>!esVeh(i));
 const vehs=()=>S.inv.filter(esVeh).sort((a,b)=>(a.nombre||"").localeCompare(b.nombre||""));
-const RUBROS=[["Materiales",/^materiales$/i],["Combustible",/combustible|gasoil|nafta/i],["Viáticos y peajes",/vi[aá]tic|peaje/i],["Mantenimiento de vehículos",/mantenimiento veh/i],
-  ["Herramientas y equipos",/herramient/i],["Sueldos y jornales",/^sueldos|adelanto/i],["Comida de empleados",/comida empleados/i],["Vivienda de empleados",/vivienda empleados/i],["Gastos de empleados",/gastos de empleados/i],["Oficina y empresa",/oficina|alquiler|gastos de empresa/i],["Retiros",/retiros|personal federico/i]];
+const RUBROS=[["Materiales",/^materiales$/i],["Mano de obra y subcontratos",/mano de obra/i],["Equipos y servicios de obra",/equipos y servicios/i],["Combustible y traslados",/combustible|gasoil|nafta|vi[aá]tic|peaje/i],["Vehículos",/^veh[ií]culos$|mantenimiento veh/i],
+  ["Herramientas",/herramient/i],["Sueldos y jornales",/^sueldos|adelanto|jornales de la semana/i],["Comida de empleados",/comida empleados/i],["Alojamiento de empleados",/vivienda empleados|alojamiento empleados/i],["Gastos de empleados",/gastos de empleados|empleados \(general\)/i],
+  ["Impuestos y trámites",/impuestos/i],["Bancos y comisiones",/bancos|comisiones/i],["Oficina y empresa",/oficina|alquiler|gastos de empresa/i],["Retiros",/retiros|personal federico/i]];
 function rubroDe(m){const c=m.categoria||"";
-  if(/gastos de empleados/i.test(c)){const t=typeof tipoGastoEmp==="function"?tipoGastoEmp(m):null;return t==="vivienda"?"Vivienda de empleados":t==="otros"?"Gastos de empleados (otros)":"Comida de empleados"}
+  if(/gastos de empleados|empleados \(general\)/i.test(c)){const t=typeof tipoGastoEmp==="function"?tipoGastoEmp(m):null;return t==="vivienda"?"Vivienda de empleados":t==="otros"?"Gastos de empleados (otros)":"Comida de empleados"}
   for(const [n,re] of RUBROS)if(re.test(c))return n;if(/vi[aá]tic|peaje/i.test(m.detalle||""))return "Viáticos y peajes";
   if(/^pagos$/i.test(c))return "Pagos a terceros (máquinas, subcontratos)";if(/tarjeta/i.test(c))return "Tarjeta de crédito";if(/a cobrar/i.test(c))return "A cobrar";return "Varios"}
 function movsDeVeh(v){const n=(v.nombre||"").toLowerCase().split(/\s+/)[0];
@@ -453,15 +455,16 @@ function vEmpResumen(){
 }
 /* costo real del jornal: lo que se paga + lo que cuesta mantener a la gente */
 function tipoGastoEmp(m){const c=m.categoria||"",d=(m.detalle||"").toLowerCase();
-  if(/comida empleados/i.test(c))return "comida";if(/vivienda empleados/i.test(c))return "vivienda";
+  if(/comida empleados/i.test(c))return "comida";if(/vivienda empleados|alojamiento empleados/i.test(c))return "vivienda";
   if(/vi[aá]tic/i.test(c))return /comida|almuerzo|cena|bebida/.test(d)?"comida":"viaticos";
-  if(/gastos de empleados/i.test(c)){if(/aloj|alquiler|vivienda|casa|luz|gas |garrafa|agua|epec|cooperativa/.test(d))return "vivienda";
+  if(/combustible y traslados/i.test(c))return /peaje|uber|taxi|pasaje|remis|colectivo|vi[aá]tic/.test(d)?"viaticos":null;
+  if(/gastos de empleados|empleados \(general\)/i.test(c)){if(/aloj|alquiler|vivienda|casa|luz|gas |garrafa|agua|epec|cooperativa/.test(d))return "vivienda";
     if(/farmacia|medic/.test(d))return "otros";return "comida"}
   return null}
 function vCostoJornal(){
   const mes=S.filt.mes==="todo"?"todo":S.filt.mes,enMes=x=>mes==="todo"||(x.fecha||"").startsWith(mes);
   const eg=S.movs.filter(m=>m.tipo==="egreso"&&enMes(m));
-  const sueldos=eg.filter(m=>m.obra==="_jornales"||/^sueldos$|adelanto/i.test(m.categoria||"")&&m.obra!=="_sueldos").reduce((a,m)=>a+(+m.monto||0),0);
+  const sueldos=eg.filter(m=>m.obra==="_jornales"||/^sueldos$|adelanto|jornales de la semana/i.test(m.categoria||"")&&m.obra!=="_sueldos").reduce((a,m)=>a+(+m.monto||0),0);
   const g={comida:0,vivienda:0,viaticos:0,otros:0},det={comida:[],vivienda:[],viaticos:[],otros:[]};
   for(const m of eg){const t=tipoGastoEmp(m);if(t){g[t]+=+m.monto||0;det[t].push(m)}}
   const jor=S.jorn.filter(enMes).reduce((a,j)=>a+(+j.cantidad||0),0);
@@ -905,7 +908,7 @@ function bindView(v){
   V.querySelectorAll("[data-edit-inv]").forEach(b=>b.onclick=()=>openInv(S.inv.find(x=>x.id===b.dataset.editInv)));
   V.querySelectorAll("[data-inv-from]").forEach(b=>b.onclick=()=>{const m=S.movs.find(x=>x.id===b.dataset.invFrom);
     openInv(null,{nombre:m.detalle||"Herramienta",valor:Math.round(+m.monto||0),fechaCompra:m.fecha,movId:m.id,ubic:m.obra&&!m.obra.startsWith("_")?m.obra:"galpon"})});
-  V.querySelectorAll("[data-new-emp]").forEach(b=>b.onclick=()=>openMov(null,{obra:"_empresa",categoria:"Gastos de empresa",caja:"Numa"}));
+  V.querySelectorAll("[data-new-emp]").forEach(b=>b.onclick=()=>openMov(null,{obra:"_empresa",categoria:"Otros",caja:"Numa"}));
   V.querySelectorAll("[data-new-inv]").forEach(b=>b.onclick=()=>openInv());
   V.querySelectorAll("[data-new-veh]").forEach(b=>b.onclick=()=>openVeh());
   const db_=V.querySelector("#dictarBtn");if(db_)db_.onclick=()=>openDictado();
@@ -937,6 +940,7 @@ function bindView(v){
   V.querySelectorAll("[data-bobra]").forEach(b=>b.onclick=()=>{S.filt.bobra=b.dataset.bobra;S.filt.btipo="";render()});
   const bpr=V.querySelector("#bit_print");if(bpr)bpr.onclick=openResumenBit;
   const br=V.querySelector("#bit_rec");if(br)br.onclick=openRecordatorios;
+  const cmg=V.querySelector("#catMig");if(cmg)cmg.onclick=migrarCategorias;
   if(v==="bitacora"&&isEnc()&&S.avisos===undefined)estadoAvisos();
   V.querySelectorAll("[data-bitdel]").forEach(b=>b.onclick=async ev=>{ev.stopPropagation();if(!b.dataset.sure){b.dataset.sure=1;b.textContent="¿Seguro? Tocá de nuevo";return}
     const r=S.bit.find(x=>x.id===b.dataset.bitdel);
@@ -973,6 +977,68 @@ addEventListener("keydown",e=>{if(e.key==="Escape")closeSheet()});
 function sheetHead(t){return `<div class="row between"><h2 style="font-size:19px">${esc(t)}</h2><button class="btn sm" type="button" data-close>Cerrar</button></div>`}
 function obraOpts(sel,extra){const enc=isEnc();return `<optgroup label="Obras">${sortObras(S.obras).filter(o=>!enc||o.estado!=="Terminada"||o.id===sel).map(o=>`<option value="${esc(o.id)}" ${sel===o.id?"selected":""}>${esc(o.nombre)}${o.estado==="Terminada"?" (terminada)":""}</option>`).join("")}</optgroup>`+
   (extra?`<optgroup label="Sin obra">${SIN_OBRA.filter(o=>!enc||o.id==="_empresa").map(o=>`<option value="${o.id}" ${sel===o.id?"selected":""}>${o.nombre}</option>`).join("")}</optgroup>`:"")}
+/* ---------- categorías de gastos por destino ---------- */
+const DESTINOS=[["obra","🏗️ Una obra"],["empresa","🏢 Empresa"],["sueldos","👷 Sueldos"],["federico","👤 Federico"],["numa","👤 Numa"],["unidad","🚜 Otra unidad"]];
+const CATS_BASE={
+  obra:["Materiales","Mano de obra y subcontratos","Equipos y servicios de obra","Herramientas","Combustible y traslados","Comida empleados","Alojamiento empleados","Otros de obra"],
+  empresa:["Alquiler y servicios","Vehículos","Impuestos y trámites","Galpón y herramientas","Oficina y limpieza","Empleados (general)","Bancos y comisiones","Otros"],
+  sueldos:["Jornales de la semana","Sueldos fijos","Adelantos de empleados"],
+  federico:["Personal Federico"],numa:["Retiros Numa"]};
+CATS_BASE.unidad=CATS_BASE.empresa;
+const CATS_ING=["Pago recibido","Reintegro","Varios"];
+const UNIDADES_OBRA=["_suelo","_inmo","_mkt"];
+function destDe(obra){if(!obra)return "obra";if(obra==="_empresa"||obra==="_oficina")return "empresa";if(obra==="_sueldos"||obra==="_jornales")return "sueldos";
+  if(obra==="_federico")return "federico";if(obra==="_numa")return "numa";if(UNIDADES_OBRA.includes(obra))return "unidad";return "obra"}
+const catsDe=dst=>[...CATS_BASE[dst]||[],...(((S.cfg.catsExtra||{})[dst==="unidad"?"empresa":dst])||[])];
+/* a qué "obra" va según destino y categoría */
+function obraDeDestino(dst,cat,sel){if(dst==="obra"||dst==="unidad")return sel;if(dst==="empresa")return cat==="Oficina y limpieza"?"_oficina":"_empresa";
+  if(dst==="sueldos")return cat==="Sueldos fijos"?"_sueldos":"_jornales";return "_"+dst}
+async function agregarCategoria(dst,nombre){const k=dst==="unidad"?"empresa":dst;nombre=nombre.trim().replace(/\s+/g," ");if(!nombre)return false;
+  if(catsDe(dst).some(c=>norm(c)===norm(nombre)))return true;
+  const ex={...(S.cfg.catsExtra||{})};ex[k]=[...(ex[k]||[]),nombre];
+  const {id:_i,_por:_p,...resto}=S.cfg;try{await db.doc("config/general").set({...resto,catsExtra:ex});S.cfg.catsExtra=ex;toast("Categoría agregada");return true}catch(e){toast(errMsg(e));return false}}
+
+/* pasar los gastos cargados a las categorías nuevas (una sola vez) */
+function catNueva(m){const c=m.categoria||"",o=m.obra||"",d=(m.detalle||"").toLowerCase(),dst=destDe(o),enObra=dst==="obra";
+  const has=re=>re.test(d);
+  if(["Personal Federico","Retiros Numa","Sueldos fijos","Adelantos de empleados","Diferencia de caja","A cobrar","Pago de tarjeta","Pago a dueño de máquinas"].includes(c))return c;
+  if(CATS_BASE.obra.includes(c)||CATS_BASE.empresa.includes(c)||CATS_BASE.sueldos.includes(c))return c;
+  if(c==="Sueldos")return o==="_sueldos"?"Sueldos fijos":"Jornales de la semana";
+  if(/^comisiones/i.test(c))return "Bancos y comisiones";
+  if(c==="Materiales")return enObra?"Materiales":"Galpón y herramientas";
+  if(c==="Herramientas y equipos")return enObra?"Herramientas":"Galpón y herramientas";
+  if(c==="Combustible")return enObra?"Combustible y traslados":"Vehículos";
+  if(c==="Mantenimiento vehículos")return enObra?"Otros de obra":"Vehículos";
+  if(c==="Comida empleados")return enObra?"Comida empleados":"Empleados (general)";
+  if(c==="Vivienda empleados")return enObra?"Alojamiento empleados":"Empleados (general)";
+  if(c==="Gastos de oficina")return has(/alquiler/)?"Alquiler y servicios":"Oficina y limpieza";
+  if(c==="Alquiler oficina")return "Alquiler y servicios";
+  if(c==="Viáticos"){if(enObra)return has(/bebida|cena|almuerzo|comida/)?"Comida empleados":"Combustible y traslados";return has(/pasaje/)?"Empleados (general)":"Otros"}
+  if(c==="Gastos de empleados"){if(!enObra)return "Empleados (general)";
+    if(has(/aloj|alquiler|vivienda|casa|luz|gas |garrafa|agua|calef|anafe/))return "Alojamiento empleados";
+    if(has(/mameluc|ropa|farmac|medic|enfermer|guardia/))return "Otros de obra";return "Comida empleados"}
+  if(c==="Pagos"){if(!enObra){if(has(/tarjeta/))return "Pago de tarjeta";if(has(/abogad|arca|afip|impuest|rentas/))return "Impuestos y trámites";return "A revisar"}
+    if(has(/retro|batea|contain|compactad|alquil|pala|m[aá]quina/))return "Equipos y servicios de obra";if(has(/plano/))return "Otros de obra";return "Mano de obra y subcontratos"}
+  if(c==="Gastos de empresa"){if(enObra){if(has(/ba[ñn]o|obrador|contain|contenedor|batea|compactad|alquil|pala|sampi|descarga|revocador|retro|escombro/))return "Equipos y servicios de obra";
+      if(has(/peaje|vi[aá]tic|uber|taxi/))return has(/comida/)?"Comida empleados":"Combustible y traslados";return "Otros de obra"}
+    if(has(/alquiler|hosting|dominio|luz|internet|telef/))return "Alquiler y servicios";if(has(/arca|afip|gestor|multa|rentas|impuest|abogad/))return "Impuestos y trámites";
+    if(has(/seguro|patente|estacionam|veh|hilux|amarok/))return "Vehículos";if(has(/limpieza|librer|insumo/))return "Oficina y limpieza";return "Otros"}
+  if(c==="Varios"){if(has(/diferencia de caja/))return "Diferencia de caja";if(has(/confirmar/))return "A revisar";return enObra?"Otros de obra":"Otros"}
+  if(c==="Tarjeta de crédito")return "Pago de tarjeta";
+  if(!c)return enObra?"Otros de obra":"Otros";
+  return c}
+function cambiosCategorias(){return S.movs.filter(m=>m.tipo==="egreso").map(m=>({m,n:catNueva(m)})).filter(x=>x.n!==(x.m.categoria||""))}
+async function migrarCategorias(){const L=cambiosCategorias();
+  const cnt={};L.forEach(x=>{const k=(x.m.categoria||"(sin)")+" → "+x.n;cnt[k]=(cnt[k]||0)+1});
+  const rev=L.filter(x=>x.n==="A revisar").length;
+  if(!L.length){await marcarCatsV2();return toast("Ya estaba todo en las categorías nuevas")}
+  if(!confirm(`Se van a pasar ${L.length} gastos a las categorías nuevas:\n\n`+Object.entries(cnt).sort((a,b)=>b[1]-a[1]).map(([k,v])=>`• ${k}: ${v}`).join("\n")+(rev?`\n\n${rev} quedan como "A revisar" para que elijas vos.`:"")+"\n\n¿Seguimos?"))return;
+  busy(`Actualizando 0 de ${L.length}…`);
+  try{const rows=L.map(({m,n})=>{const {id,_por,...r}=m;return {id,data:{...r,categoria:n},actualizado:new Date().toISOString()}});
+    for(let i=0;i<rows.length;i+=200){const {error}=await sb.from("movimientos").upsert(rows.slice(i,i+200));if(error)throw error;busyMsg(`Actualizando ${Math.min(i+200,rows.length)} de ${rows.length}…`)}
+    await marcarCatsV2();await cargarTabla("movimientos");busyEnd(true,"Listo");toast(`${L.length} gastos actualizados`+(rev?` · ${rev} para revisar`:""));render()}
+  catch(e){busyEnd(false,"No se pudo");toast(errMsg(e))}}
+async function marcarCatsV2(){const {id:_i,_por:_p,...resto}=S.cfg;await db.doc("config/general").set({...resto,catsV2:true});S.cfg.catsV2=true}
 function footBtns(edit){return `<div class="row between" style="margin-top:4px">${edit?`<button class="btn danger" type="button" data-del>Borrar</button>`:"<span></span>"}<button class="btn pri" type="submit">Guardar</button></div>`}
 function wireCommon(sh,coll,id,after){
   sh.querySelector("[data-close]").onclick=closeSheet;
@@ -1037,9 +1103,12 @@ function openMov(m,preset){
     <label class="f" id="wMonto"><span id="lblMonto">Monto en pesos</span><input id="m_monto" inputmode="decimal" value="${esUsd(m)?"":(m.monto||"")}" placeholder="0"></label>
     <label class="f" id="wUsdRef">Equivale a US$ <span class="note">(lo que el cliente descuenta del contrato)</span><input id="m_usdref" inputmode="decimal" value="${m.usdRef||""}" placeholder="US$"></label>
     <div id="wObra" style="display:flex;flex-direction:column;gap:12px">
-      <label class="f">Obra<select id="m_obra"><option value="">Elegí…</option>${obraOpts(m.obra,true)}</select></label>
+      <div class="f" id="wDestino" style="display:flex;flex-direction:column;gap:6px;font-size:13px;font-weight:600;color:var(--muted)">¿Para qué es?<div class="chips" id="segDest" style="margin:0;flex-wrap:wrap"></div></div>
+      <label class="f" id="wObraSel"><span id="lblObra">Obra</span><select id="m_obra"><option value="">Elegí…</option>${obraOpts(m.obra,true)}</select></label>
       <label class="f" id="wRubP">Gasto personal de Federico: ¿de qué?<select id="m_rubp">${RUBROS_FEDE.map(r=>`<option ${m.rubroPersonal===r?"selected":""}>${esc(r)}</option>`).join("")}</select></label>
-      <label class="f">Categoría<select id="m_cat">${(m.categoria&&!CATEGORIAS.includes(m.categoria)?[m.categoria,...CATEGORIAS]:CATEGORIAS).map(c=>`<option ${m.categoria===c?"selected":""}>${esc(c)}</option>`).join("")}</select></label>
+      <div class="f" id="wCat" style="display:flex;flex-direction:column;gap:6px;font-size:13px;font-weight:600;color:var(--muted)"><span id="lblCat">¿Qué se pagó?</span>
+        <div class="row" style="gap:6px;flex-wrap:nowrap"><select id="m_cat" style="flex:1"><option>${esc(m.categoria||"")}</option></select>${isEnc()?"":`<button type="button" class="btn sm" id="m_catNew" title="Agregar una categoría que no está">+ Nueva</button>`}</div>
+        <div class="row" id="m_catNewRow" style="gap:6px;flex-wrap:nowrap;display:none"><input id="m_catNewT" placeholder="Nombre de la categoría nueva" style="flex:1;font-weight:400"><button type="button" class="btn sm pri" id="m_catNewOk">Agregar</button></div></div>
     </div>
     <label class="f" id="wVeh">Vehículo<select id="m_veh"><option value="">—</option>${vehs().map(v=>`<option value="${esc(v.id)}" ${m.vehiculo===v.id?"selected":""}>${esc(v.nombre)}${v.patente?" · "+esc(v.patente):""}</option>`).join("")}</select></label>
     ${S.prov.length?`<label class="f" id="wProv">Proveedor (opcional)<select id="m_prov"><option value="">—</option>${[...S.prov].sort((a,b)=>a.nombre.localeCompare(b.nombre)).map(p=>`<option value="${esc(p.id)}" ${m.proveedorId===p.id?"selected":""}>${esc(p.nombre)}${p.rubro?" · "+esc(p.rubro):""}</option>`).join("")}</select></label>`:""}
@@ -1052,7 +1121,30 @@ function openMov(m,preset){
     if($("#m_rec"))$("#m_rec").onclick=()=>emitirRecibo(m);
     if($("#m_remb"))$("#m_remb").onclick=()=>emitirRemito(m);
     wireCommon(sh,"movimientos",m.id);
-    const upd=()=>{sh.querySelectorAll("#segTipo button").forEach(b=>b.setAttribute("aria-pressed",b.dataset.t===st.tipo));
+    st.dest=destDe(m.obra);st._k="";
+    const pintarDest=()=>{const eg=st.tipo==="egreso",enc=isEnc();
+      const D=DESTINOS.filter(([k])=>enc?["obra","empresa"].includes(k):true);if(!D.some(x=>x[0]===st.dest))st.dest="obra";
+      $("#wDestino").style.display=eg?"flex":"none";
+      $("#segDest").innerHTML=D.map(([k,l])=>`<button type="button" class="chip" data-dest="${k}" aria-pressed="${st.dest===k}">${l}</button>`).join("");
+      sh.querySelectorAll("[data-dest]").forEach(b=>b.onclick=()=>{st.dest=b.dataset.dest;upd()});
+      const k=st.tipo+"|"+(eg?st.dest:"");if(k===st._k)return;st._k=k;
+      const ob=$("#m_obra"),obPrev=ob.value||m.obra||"";
+      if(!eg){ob.innerHTML=`<option value="">Elegí…</option>${obraOpts(obPrev,true)}`;$("#wObraSel").style.display="";$("#lblObra").textContent="Obra"}
+      else if(st.dest==="obra"){const ok=S.obras.some(o=>o.id===obPrev);ob.innerHTML=`<option value="">Elegí…</option>${obraOpts(ok?obPrev:"",false)}`;$("#wObraSel").style.display="";$("#lblObra").textContent="¿Qué obra?"}
+      else if(st.dest==="unidad"){ob.innerHTML=SIN_OBRA.filter(o=>UNIDADES_OBRA.includes(o.id)).map(o=>`<option value="${o.id}" ${o.id===obPrev?"selected":""}>${o.nombre}</option>`).join("");$("#wObraSel").style.display="";$("#lblObra").textContent="¿Qué unidad?"}
+      else{$("#wObraSel").style.display="none"}
+      const prev=$("#m_cat").value||m.categoria||"";
+      let L=eg?catsDe(st.dest):[...CATS_ING];
+      if(e&&prev&&!L.includes(prev)&&prev===m.categoria&&destDe(m.obra)===(eg?st.dest:destDe(m.obra))&&m.tipo===st.tipo)L=[prev,...L];
+      $("#m_cat").innerHTML=L.map(c=>`<option ${c===prev?"selected":""}>${esc(c)}</option>`).join("");
+      const uno=eg&&(st.dest==="federico"||st.dest==="numa");$("#wCat").style.display=uno?"none":"flex";
+      $("#lblCat").textContent=eg?"¿Qué se pagó?":"Categoría";if($("#m_catNew"))$("#m_catNew").style.display=eg?"":"none";
+      setTimeout(()=>$("#m_cat")&&$("#m_cat").dispatchEvent(new Event("change")),0)};
+    const nw=$("#m_catNew");if(nw){nw.onclick=()=>{const r=$("#m_catNewRow");r.style.display=r.style.display==="none"?"flex":"none";if(r.style.display==="flex")$("#m_catNewT").focus()};
+      const addCat=async()=>{const t=$("#m_catNewT").value.trim();if(!t)return toast("Escribí el nombre");if(await agregarCategoria(st.dest,t)){st._k="";$("#m_catNewT").value="";$("#m_catNewRow").style.display="none";pintarDest();
+        const o=[...$("#m_cat").options].find(x=>norm(x.value)===norm(t));if(o)$("#m_cat").value=o.value;upd()}};
+      $("#m_catNewOk").onclick=addCat;$("#m_catNewT").onkeydown=ev=>{if(ev.key==="Enter"){ev.preventDefault();addCat()}}}
+    const upd=()=>{pintarDest();sh.querySelectorAll("#segTipo button").forEach(b=>b.setAttribute("aria-pressed",b.dataset.t===st.tipo));
       const tc=st.tipo==="egreso"&&st.pago==="tarjeta"&&!isEnc();if(tc)st.mon="ARS";
       {const mvT=st.tipo==="mover",cj=$("#m_caja").value,dst=$("#m_dest").value,L=["Efectivo",...cuentasDe(cj)],LD=["Efectivo",...cuentasDe(dst)];
        const fill=(sel,opts,val)=>{const cur=sel.value||val||"Efectivo";sel.innerHTML=opts.map(o=>`<option ${o===cur?"selected":""}>${esc(o)}</option>`).join("")};
@@ -1077,9 +1169,8 @@ function openMov(m,preset){
       $("#wUsdX").style.display=soloCambio||usd?"":"none";$("#lblUsdX").textContent=soloCambio?"Dólares que cambiaste":"Monto en dólares";
       $("#wMonto").style.display=usd?"none":"";$("#lblMonto").textContent=soloCambio?"Pesos que te dieron":st.tipo==="mover"?"Pesos que pasaste":"Monto en pesos";usdInfo();
       if($("#wRem"))$("#wRem").style.display=st.tipo==="egreso"?"":"none";
-      $("#wVeh").style.display=st.tipo==="egreso"&&vehs().length&&/combustible|mantenimiento veh|vi[aá]tic/i.test($("#m_cat").value)?"":"none";
-      if(!e&&st.tipo==="ingreso"&&$("#m_cat").value==="Materiales")$("#m_cat").value="Pago recibido";
-      $("#wRubP").style.display=st.tipo==="egreso"&&($("#m_obra").value==="_federico"||$("#m_cat").value==="Personal Federico")?"":"none"};
+      $("#wVeh").style.display=st.tipo==="egreso"&&vehs().length&&/combustible|mantenimiento veh|vi[aá]tic|veh[ií]culo/i.test($("#m_cat").value)?"":"none";
+      $("#wRubP").style.display=st.tipo==="egreso"&&st.dest==="federico"?"":"none"};
     $("#m_obra").addEventListener("change",()=>{if($("#m_obra").value==="_federico")$("#m_cat").value="Personal Federico";upd()});
     sh.querySelectorAll("#segTipo button").forEach(b=>b.onclick=()=>{st.tipo=b.dataset.t;upd()});
     sh.querySelectorAll("#segMon button").forEach(b=>b.onclick=()=>{st.mon=b.dataset.mon;upd()});
@@ -1122,7 +1213,10 @@ function openMov(m,preset){
       else if(conCtas){if($("#m_cuenta").parentElement.style.display!=="none")d.cuenta=$("#m_cuenta").value;if(st.tipo==="pase"&&$("#wCuentaA").style.display!=="none")d.cuentaDest=$("#m_cuentaA").value}
       if(st.tipo==="pase"){d.cajaDestino=$("#m_dest").value;if(d.cajaDestino===d.caja)return toast("Elegí dos cajas distintas")}
       else if(st.tipo==="cambio"||st.tipo==="mover"){}
-      else{d.obra=$("#m_obra").value;d.categoria=$("#m_cat").value;if(!d.obra)return toast("Elegí la obra (o “Sin obra”)");
+      else{d.categoria=$("#m_cat").value;
+        if(st.tipo==="egreso"){if((st.dest==="obra"||st.dest==="unidad")&&!$("#m_obra").value)return toast("Elegí la obra");d.obra=obraDeDestino(st.dest,d.categoria,$("#m_obra").value)}
+        else d.obra=$("#m_obra").value;
+        if(!d.obra)return toast("Elegí la obra (o “Sin obra”)");
         if(d.categoria==="Personal Federico"&&d.tipo==="egreso")d.obra="_federico";
         if(d.obra==="_federico"&&d.tipo==="egreso"){d.categoria="Personal Federico";d.rubroPersonal=$("#m_rubp").value}}
       if(usdMode&&legacyUsd){d.cotizacion=d.cotizacion;d.lugarCambio=null;d.cotizacionBlue=null}
