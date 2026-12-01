@@ -129,7 +129,7 @@ function saldoObra(o,r){const ad=adicDe(o);if(!o.contratoUsd&&!ad.usd&&!ad.ars)r
 const aUsd=n=>{const b=num(S.cfg.cotizacion);return b?"≈ "+fmtU(Math.round(n/b)):""};
 
 /* ---------- navegación ---------- */
-const VERSION="01/12 11:15";
+const VERSION="01/12 11:45";
 const VIEWS=["tarjetas","usd","fede","portada","inicio","cierre","empresa","sueldos","legajo","clientes","cliente","proveedores","proveedor","caja","jornales","bitacora","obras","presupuestos","buscar","encargados","proyeccion","agenda","sec-inicio","sec-dinero","sec-obras","sec-personal","sec-empresa","sec-admin","ms","msd","general","pronto","stock","posibles","posible"];
 const VIEWS_ENC=["portada","inicio","caja","cierre","jornales","bitacora","agenda","stock"];
 const isEnc=()=>S.rol==="encargado";
@@ -266,6 +266,14 @@ function vJornales(){
   <div class="fab"><button class="btn pri" data-new="jor">+ Jornales</button></div>`;
 }
 
+const DIAS_L=["Domingo","Lunes","Martes","Miércoles","Jueves","Viernes","Sábado"];
+const bitDiaCol=(f,rojo)=>`<span class="bdia"${rojo?' style="color:var(--bad)"':""}><b>${DIAS_L[dt(f).getDay()]}</b><span>${esc(fdate(f))}</span></span>`;
+function encDeObra(id){const o=S.obras.find(x=>x.id===id);if(!o)return "";
+  const n=(o.encargados||[]).map(u=>((S.perfiles||[]).find(p=>p.id===u)||{}).nombre).filter(Boolean);return n.length?n.join(", "):(o.encargado||"")}
+function bitFilaSin(d){const en=isEnc()?"":encDeObra(d.obra);
+  return `<button class="item bsinRow" data-bsin="${esc(d.obra)}|${esc(d.fecha)}">${bitDiaCol(d.fecha,true)}<span style="flex:1;min-width:0"><span class="t">${esc(obraNombre(d.obra))}</span><br><span class="s" style="color:var(--bad)">Sin registrar${en?" · encargado "+esc(en):""}</span></span><span class="pill p-mut">Cargar</span></button>`}
+function bitFila(b){const nf=b.fotos&&b.fotos.length?` · 📷 ${b.fotos.length}`:"";
+  return `<div class="item bRow">${bitDiaCol(b.fecha)}<button type="button" class="bTxt" data-edit-bit="${esc(b.id)}"><span class="t">${esc(obraNombre(b.obra))}</span><br><span class="s">${b.trabajo!=="si"&&b.motivo?esc(b.motivo)+(b.detalle?" — ":""):""}${esc(b.detalle||"")}${b.jornales?` · ${esc(b.jornales)} en obra`:""}${nf}</span></button><span class="bAcc">${pillTrab(b.trabajo)}${isEnc()?`<span class="row" style="gap:4px;flex-wrap:nowrap"><button class="btn sm" data-edit-bit="${esc(b.id)}">✏️ Editar</button><button class="btn sm danger" data-bitdel="${esc(b.id)}">🗑️ Borrar</button></span>`:""}</span></div>`}
 function bitDias(obras,desde,hasta){
   /* días lun–sáb (domingo solo si hay registro) por obra, con su estado */
   const out=[];const t=hoy();if(hasta>t)hasta=t;
@@ -287,7 +295,8 @@ function vBitacora(){
   if(tip&&tip!=="sin")L=L.filter(b=>b.trabajo===tip);
   const meses=[...new Set([hoy().slice(0,7),...S.bit.map(b=>(b.fecha||"").slice(0,7)).filter(Boolean)])].sort().reverse();
   const stat=(k,l,cls)=>`<button class="card stat" data-btipo="${k}" style="cursor:pointer;text-align:left;${tip===k?"outline:2px solid var(--acc);":""}"><div class="lbl">${l}</div><div class="num ${cls}">${c[k]}</div></button>`;
-  const nf=n=>n.fotos&&n.fotos.length?` · 📷 ${n.fotos.length}`:"";
+  const faltan=D.filter(d=>d.est==="sin"&&d.fecha<hoy()).sort((a,b)=>b.fecha.localeCompare(a.fecha)),obrasVis=new Set(D.map(d=>d.obra)).size;
+  const filas=[...L.slice(0,300).map(b=>({f:b.fecha,h:bitFila(b)})),...(tip===""&&mes!=="todo"?faltan.map(d=>({f:d.fecha,h:bitFilaSin(d)})):[])].sort((a,b)=>b.f.localeCompare(a.f)||(a.h.includes("bsinRow")?1:-1));
   return `<div class="row between"><h2>Bitácora de obra</h2>${isEnc()?"":`<button class="btn sm" id="bit_print">🖨️ Imprimir resumen</button>`}</div>
   <div class="chips"><button class="chip" aria-pressed="${ob==="todas"}" data-bobra="todas">Todas</button>${sortObras(S.obras).filter(o=>!o.id.startsWith("_")).map(o=>`<button class="chip" aria-pressed="${ob===o.id}" data-bobra="${esc(o.id)}">${esc(o.nombre)}</button>`).join("")}</div>
   <label class="f">Mes<select id="bit_mes"><option value="todo" ${mes==="todo"?"selected":""}>Todos los meses</option>${meses.map(x=>`<option value="${x}" ${x===mes?"selected":""}>${esc(mlabel(x))}</option>`).join("")}</select></label>
@@ -297,10 +306,12 @@ function vBitacora(){
     <div class="note" style="margin:0">Trabajado del mes: días trabajados (los parciales cuentan medio) sobre ${D.length} día${D.length===1?"":"s"} hábil${D.length===1?"":"es"} hasta hoy, de lunes a sábado${ob==="todas"?", sumando todas las obras":""}.</div>
     <div class="grid">${stat("si","Trabajados","pos")}${stat("parcial","Parciales","")}${stat("no","No trabajados","neg")}${stat("sin","Sin registro","")}</div>
     ${tip?`<button class="btn sm" data-btipo="">Ver todos los días ✕</button>`:`<div class="note" style="margin:0">Tocá un número para ver esos días.</div>`}
-    ${!isEnc()&&c.sin?`<button class="btn sm" id="bit_rec" style="align-self:flex-start">📲 Enviar recordatorios a encargados</button>`:""}</section>`:""}
-  ${tip==="sin"?`<div class="list">${D.filter(d=>d.est==="sin").sort((a,b)=>b.fecha.localeCompare(a.fecha)).map(d=>`<button class="item" data-bsin="${esc(d.obra)}|${esc(d.fecha)}"><span class="t">${esc(fdate(d.fecha))} · ${esc(obraNombre(d.obra))}</span><span class="s">Nadie cargó este día — tocá para cargarlo</span><span class="m"><span class="pill p-mut">Sin registro</span></span></button>`).join("")||`<div class="empty">No hay días sin registro. ¡Bien!</div>`}</div>`
-  :`<div class="list">${L.slice(0,300).map(b=>`<button class="item" data-edit-bit="${esc(b.id)}"><span class="t">${esc(fdate(b.fecha))} · ${esc(obraNombre(b.obra))}</span>
-    <span class="s">${b.trabajo!=="si"&&b.motivo?esc(b.motivo)+(b.detalle?" — ":""):""}${esc(b.detalle||"")}${b.jornales?` · ${esc(b.jornales)} en obra`:""}${nf(b)}</span><span class="m">${pillTrab(b.trabajo)}</span></button>`).join("")||`<div class="empty">No hay registros${tip?" de ese tipo":""} en este período.</div>`}</div>`}
+    </section>`:""}
+  ${isEnc()&&soportaPush()&&S.avisos&&S.avisos!=="on"?`<div class="note row" style="gap:8px;align-items:center;margin:0">🔔 Activá los avisos y la app te recuerda a las 20:00 si te falta cargar el día. <button class="btn sm" data-go="agenda">Activar en Agenda</button></div>`:""}
+  ${faltan.length?(isEnc()?`<div class="banner">📒 Te falta${faltan.length===1?"":"n"} cargar ${faltan.length} día${faltan.length===1?"":"s"}: ${faltan.slice(0,8).map(d=>esc(fdia(d.fecha))+(obrasVis>1?" ("+esc(obraNombre(d.obra))+")":"")).join(", ")}${faltan.length>8?" y "+(faltan.length-8)+" más":""}. Tocá cada día en rojo para cargarlo.</div>`
+    :`<div class="card row between" style="gap:8px;border-color:var(--bad);background:var(--bad-soft)"><b style="color:var(--bad)">${faltan.length} día${faltan.length===1?"":"s"} sin registrar ${mes===hoy().slice(0,7)?"este mes":"en "+esc(mlabel(mes))}</b><button class="btn sm pri" id="bit_rec">📲 Avisar a encargados</button></div>`):""}
+  ${tip==="sin"?`<div class="list">${D.filter(d=>d.est==="sin").sort((a,b)=>b.fecha.localeCompare(a.fecha)).map(bitFilaSin).join("")||`<div class="empty">No hay días sin registro. ¡Bien!</div>`}</div>`
+  :`<div class="list">${filas.map(x=>x.h).join("")||`<div class="empty">No hay registros${tip?" de ese tipo":""} en este período.</div>`}</div>`}
   <div class="fab"><button class="btn pri" data-new="bit">+ Registro del día</button></div>`;
 }
 
@@ -926,6 +937,13 @@ function bindView(v){
   V.querySelectorAll("[data-bobra]").forEach(b=>b.onclick=()=>{S.filt.bobra=b.dataset.bobra;S.filt.btipo="";render()});
   const bpr=V.querySelector("#bit_print");if(bpr)bpr.onclick=openResumenBit;
   const br=V.querySelector("#bit_rec");if(br)br.onclick=openRecordatorios;
+  if(v==="bitacora"&&isEnc()&&S.avisos===undefined)estadoAvisos();
+  V.querySelectorAll("[data-bitdel]").forEach(b=>b.onclick=async ev=>{ev.stopPropagation();if(!b.dataset.sure){b.dataset.sure=1;b.textContent="¿Seguro? Tocá de nuevo";return}
+    const r=S.bit.find(x=>x.id===b.dataset.bitdel);
+    try{const {data,error}=await sb.from("bitacora").delete().eq("id",b.dataset.bitdel).select("id");if(error)throw error;
+      if(!data||!data.length)return toast("No tenés permiso para borrar este registro. Avisale a administración.");
+      if(r&&r.fotos&&r.fotos.length)sb.storage.from("legajos").remove(r.fotos).catch(()=>{});
+      await cargarTabla("bitacora");safeRender();toast("Registro borrado")}catch(e){toast(errMsg(e))}});
   const bm=V.querySelector("#bit_mes");if(bm)bm.onchange=()=>{S.filt.bmes=bm.value;S.filt.btipo="";render()};
   V.querySelectorAll("[data-btipo]").forEach(b=>b.onclick=()=>{S.filt.btipo=S.filt.btipo===b.dataset.btipo?"":b.dataset.btipo;render()});
   V.querySelectorAll("[data-bsin]").forEach(b=>b.onclick=()=>{const [o,f]=b.dataset.bsin.split("|");openBit({obra:o,fecha:f})});
@@ -3206,7 +3224,7 @@ function avisosHtml(){
   return `<div class="card" style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin:0"><span>🔔 Recibí tus pendientes en el celular: un resumen a las 8:00 y un aviso media hora antes.</span><button class="btn pri sm" id="av_on">Activar avisos</button></div>`}
 async function estadoAvisos(){if(!soportaPush())return;let st="off";
   try{if(Notification.permission==="denied")st="denegado";else{const r=await navigator.serviceWorker.getRegistration();const sub=r&&await r.pushManager.getSubscription();if(sub&&Notification.permission==="granted")st="on"}}catch(_){}
-  if(st!==S.avisos){S.avisos=st;if(cur()==="agenda")safeRender()}}
+  if(st!==S.avisos){S.avisos=st;if(cur()==="agenda"||cur()==="bitacora")safeRender()}}
 function b64aU8(b){const p="=".repeat((4-b.length%4)%4),s2=(b+p).replace(/-/g,"+").replace(/_/g,"/"),r=atob(s2);return Uint8Array.from([...r].map(c=>c.charCodeAt(0)))}
 async function activarAvisos(){
   try{const perm=await Notification.requestPermission();if(perm!=="granted"){S.avisos=perm==="denied"?"denegado":"off";render();return toast("No se activaron los avisos")}

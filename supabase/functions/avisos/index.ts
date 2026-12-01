@@ -6,6 +6,7 @@
 // - accion "enviar": la llama el reloj de la base (cada 5 minutos) y manda lo que corresponda:
 //     · resumen del día a partir de las 8:00 (una vez por día y por persona)
 //     · aviso 30 minutos antes de cada pendiente con hora
+//     · 20:00 (lun a sáb): a cada encargado que no cargó la bitácora del día en sus obras
 //     · y, por las dudas, las novedades que hayan quedado sin mandar
 // - accion "novedades": la llama la base apenas alguien carga algo (SQL 13) y avisa
 //     a los administradores (menos al que lo cargó): bitácora, jornales, gastos, cierres.
@@ -27,6 +28,7 @@ const json = (b: unknown, s: number, h: Record<string, string>) =>
 
 const HORA_RESUMEN = 8;      // 8:00 de Córdoba
 const MIN_ANTES = 30;        // aviso media hora antes
+const HORA_BITACORA = 20;    // 20:00: recordatorio de bitácora a los encargados
 const DIAS = ["dom", "lun", "mar", "mié", "jue", "vie", "sáb"];
 
 function ahoraCba() { // Argentina: UTC-3 todo el año
@@ -109,6 +111,34 @@ Deno.serve(async (req) => {
     for (const uid of paraQuien(a)) {
       if (!usuarios.includes(uid)) continue;
       await mandar(uid, { title: "A las " + a.hora + ": " + a.texto, body: "Hoy " + fCorta(a.fecha) + (a.detalle ? " - " + a.detalle : ""), tag: "hora-" + a.id, url: "./#agenda" });
+    }
+  }
+  // 3) Bitácora: a las 20:00 (lunes a sábado) aviso a cada encargado que no cargó el día en sus obras
+  const diaSem = new Date(hoy + "T12:00:00Z").getUTCDay();
+  if (diaSem !== 0 && ahora >= HORA_BITACORA * 60 && ahora < (HORA_BITACORA + 2) * 60) {
+    const encs = (perfiles || []).filter((p) => p.rol === "encargado" && usuarios.includes(p.id));
+    if (encs.length) {
+      const [{ data: obras }, { data: bits }] = await Promise.all([
+        db.from("obras").select("id,data"),
+        db.from("bitacora").select("data").eq("data->>fecha", hoy),
+      ]);
+      const cargadas = new Set((bits || []).map((b: any) => b.data && b.data.obra));
+      for (const u of encs) {
+        const mias = (obras || []).filter((o: any) => {
+          const d = o.data || {};
+          return !o.id.startsWith("_") && d.estado !== "Terminada" && Array.isArray(d.encargados) && d.encargados.includes(u.id)
+            && !(d.fechaInicio && d.fechaInicio > hoy);
+        });
+        const faltan = mias.filter((o: any) => !cargadas.has(o.id));
+        if (!faltan.length) continue;
+        if (await yaEnviado("bit|" + u.id + "|" + hoy)) continue;
+        const nom = (u.nombre || "").split(/\s+/)[0];
+        await mandar(u.id, {
+          title: "📒 " + (nom ? nom + ", f" : "F") + "alta la bitácora de hoy",
+          body: faltan.map((o: any) => (o.data && o.data.nombre) || o.id).join(", ") + ". Cargala desde la app (si no se trabajó, poné el motivo).",
+          tag: "bit-" + hoy, url: "./#bitacora",
+        });
+      }
     }
   }
   // limpieza del registro de envíos viejos
