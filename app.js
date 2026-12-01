@@ -129,8 +129,8 @@ function saldoObra(o,r){const ad=adicDe(o);if(!o.contratoUsd&&!ad.usd&&!ad.ars)r
 const aUsd=n=>{const b=num(S.cfg.cotizacion);return b?"≈ "+fmtU(Math.round(n/b)):""};
 
 /* ---------- navegación ---------- */
-const VERSION="01/12 10:40";
-const VIEWS=["tarjetas","usd","fede","portada","inicio","cierre","empresa","sueldos","legajo","clientes","cliente","proveedores","proveedor","caja","jornales","bitacora","obras","presupuestos","buscar","encargados","proyeccion","agenda","sec-inicio","sec-dinero","sec-obras","sec-personal","sec-empresa","sec-admin","ms","msd","general","pronto","stock"];
+const VERSION="01/12 11:15";
+const VIEWS=["tarjetas","usd","fede","portada","inicio","cierre","empresa","sueldos","legajo","clientes","cliente","proveedores","proveedor","caja","jornales","bitacora","obras","presupuestos","buscar","encargados","proyeccion","agenda","sec-inicio","sec-dinero","sec-obras","sec-personal","sec-empresa","sec-admin","ms","msd","general","pronto","stock","posibles","posible"];
 const VIEWS_ENC=["portada","inicio","caja","cierre","jornales","bitacora","agenda","stock"];
 const isEnc=()=>S.rol==="encargado";
 function cur(){const h=location.hash.slice(1);const ok=isEnc()?VIEWS_ENC:VIEWS;return ok.includes(h)?h:"portada"}
@@ -160,7 +160,7 @@ function render(){
   else if(S.stale) top=`<div class="banner">Todavía no se pudo traer la información. Revisá la conexión; lo que ves puede estar desactualizado.</div>`;
   const sc=!enc&&!v.startsWith("sec-")?seccionDe(v):null;
   if(sc)top+=`<button class="btn sm" data-secback="${sc}" style="margin-bottom:6px;width:auto;align-self:flex-start;justify-self:start">‹ ${esc(SECC[sc][1])}</button>`;
-  el.innerHTML = top + ({tarjetas:vTarjetas,usd:vUsd,fede:vFede,cierre:vCierre,portada:vPortada,inicio:enc?vInicioEnc:vInicio,caja:vCaja,jornales:vJornales,bitacora:vBitacora,obras:vObras,presupuestos:vPresupuestos,buscar:vBuscar,"sec-inicio":()=>vSeccion("inicio"),"sec-dinero":()=>vSeccion("dinero"),"sec-obras":()=>vSeccion("obras"),"sec-personal":()=>vSeccion("personal"),"sec-empresa":()=>vSeccion("empresa"),"sec-admin":()=>vSeccion("admin"),ms:vMS,msd:vMSD,general:vGeneral,pronto:vPronto,stock:vStock,encargados:vEncargados,proyeccion:vProyeccion,agenda:vAgenda,empresa:vEmpresa,sueldos:vSueldos,legajo:vLegajo,clientes:vClientes,cliente:vCliente,proveedores:vProveedores,proveedor:vProveedor}[v])();
+  el.innerHTML = top + ({tarjetas:vTarjetas,usd:vUsd,fede:vFede,cierre:vCierre,portada:vPortada,inicio:enc?vInicioEnc:vInicio,caja:vCaja,jornales:vJornales,bitacora:vBitacora,obras:vObras,presupuestos:vPresupuestos,buscar:vBuscar,"sec-inicio":()=>vSeccion("inicio"),"sec-dinero":()=>vSeccion("dinero"),"sec-obras":()=>vSeccion("obras"),"sec-personal":()=>vSeccion("personal"),"sec-empresa":()=>vSeccion("empresa"),"sec-admin":()=>vSeccion("admin"),ms:vMS,msd:vMSD,general:vGeneral,pronto:vPronto,stock:vStock,encargados:vEncargados,proyeccion:vProyeccion,agenda:vAgenda,empresa:vEmpresa,sueldos:vSueldos,legajo:vLegajo,posibles:vPosibles,posible:vPosible,clientes:vClientes,cliente:vCliente,proveedores:vProveedores,proveedor:vProveedor}[v])();
   bindView(v);
   $("main").scrollTop = render.lastV===v? $("main").scrollTop : 0; render.lastV=v;
 }
@@ -904,6 +904,7 @@ function bindView(v){
   if(v==="sueldos")bindSueldos();
   if(v==="legajo")bindLegajo();
   if(v==="cliente")bindCliente();
+  if(v==="posibles"||v==="posible")bindPosibles(V);
   if(v==="proveedor")bindProveedor();
   V.querySelectorAll("[data-cli]").forEach(b=>b.onclick=e=>{e.preventDefault();S.cliSel=b.dataset.cli;location.hash="cliente"});
   V.querySelectorAll("[data-prov]").forEach(b=>b.onclick=e=>{e.preventDefault();S.provSel=b.dataset.prov;location.hash="proveedor"});
@@ -1200,8 +1201,8 @@ function openBit(b){
 }
 
 /* obra */
-function openObra(o){
-  const e=!!o; o=o||{nombre:"",estado:"En curso"};
+function openObra(o,preset){
+  const e=!!o; o=o||{nombre:"",estado:"En curso",...(preset||{})};
   const r=e?resObra(o.id):null;
   openSheet(`<form id="fo" style="display:flex;flex-direction:column;gap:12px">${sheetHead(e?o.nombre:"Nueva obra")}
     ${e?`<div class="grid"><div class="stat"><div class="lbl">Cobrado</div><div class="num">${fmt(r.cobros)}</div></div><div class="stat"><div class="lbl">Gastos + jornales</div><div class="num">${fmt(r.gastos+r.costoJ)}</div></div><div class="stat"><div class="lbl">Resultado</div><div class="num ${r.res<0?"neg":"pos"}">${fmt(r.res)}</div></div></div>`:""}
@@ -1213,7 +1214,7 @@ function openObra(o){
     <div class="two"><label class="f">Estado<select id="o_est">${["En curso","Por comenzar","Terminada"].map(x=>`<option ${o.estado===x?"selected":""}>${x}</option>`).join("")}</select></label></div>
     <div class="two"><label class="f">Fecha de inicio<input type="date" id="o_ini" value="${esc(o.fechaInicio||"")}"></label><label class="f">Fecha de fin<input type="date" id="o_fin" value="${esc(o.fechaFin||"")}"></label></div>
     <div class="two"><label class="f">Contrato<span class="row" style="gap:6px"><select id="o_cmon" style="width:90px"><option value="USD" ${!esContratoArs(o)?"selected":""}>US$</option><option value="ARS" ${esContratoArs(o)?"selected":""}>$</option></select><input id="o_usd" inputmode="decimal" value="${o.contratoUsd||""}" placeholder="Sin puntos" style="flex:1"></span></label>
-    <label class="f">Cliente<select id="o_cli"><option value="">Sin cliente</option>${[...S.cli].sort((a,b)=>a.nombre.localeCompare(b.nombre)).map(c=>`<option value="${esc(c.id)}" ${o.clienteId===c.id?"selected":""}>${esc(c.nombre)}</option>`).join("")}${o.cliente&&!S.cli.some(c=>c.id===o.clienteId)?`<option value="txt:${esc(o.cliente)}" selected>${esc(o.cliente)} (sin ficha)</option>`:""}</select></label></div>
+    <label class="f">Cliente<select id="o_cli"><option value="">Sin cliente</option>${[...S.cli].filter(c=>!esPosible(c)||c.id===o.clienteId).sort((a,b)=>a.nombre.localeCompare(b.nombre)).map(c=>`<option value="${esc(c.id)}" ${o.clienteId===c.id?"selected":""}>${esc(c.nombre)}</option>`).join("")}${o.cliente&&!S.cli.some(c=>c.id===o.clienteId)?`<option value="txt:${esc(o.cliente)}" selected>${esc(o.cliente)} (sin ficha)</option>`:""}</select></label></div>
     <div class="f" style="display:flex;flex-direction:column;gap:6px;font-size:13px;font-weight:600;color:var(--muted)">Adicionales <span class="note" style="font-weight:400;margin:0">Trabajos extra al presupuesto inicial. Solo los <b>aprobados</b> suman al total de la obra.</span>
       <div id="o_adic" style="display:flex;flex-direction:column;gap:8px"></div>
       <button type="button" class="btn sm" id="o_adNew" style="align-self:flex-start">+ Agregar adicional</button></div>
@@ -1591,7 +1592,7 @@ async function openUsers(){
 
 /* ---------- legajo de obra (archivos) ---------- */
 const LEG_CATS=[["presupuestos","Presupuestos"],["planos","Planos"],["contrato","Contrato"],["recibos","Recibos"],["fotos","Fotos"],["facturas","Facturas y comprobantes"],["otros","Otros"]];
-const CLI_CATS=[["presupuestos","Presupuestos"],["recibos","Recibos"],["contratos","Contratos"],["documentacion","Documentación"],["otros","Otros"]];
+const CLI_CATS=[["presupuestos","Presupuestos"],["planos","Planos"],["fotos","Fotos"],["recibos","Recibos"],["contratos","Contratos"],["documentacion","Documentación"],["otros","Otros"]];
 const PROV_CATS=[["precios","Listas de precios"],["facturas","Facturas"],["remitos","Remitos"],["otros","Otros"]];
 S.leg={};
 const safeName=n=>norm(n).replace(/[^a-z0-9._-]+/gi,"_").replace(/_+/g,"_").slice(-120);
@@ -1602,7 +1603,7 @@ async function cargarArchivos(key,cats){
   try{const res=await Promise.all(cats.map(([c])=>sb.storage.from("legajos").list(`${key}/${c}`,{limit:1000,sortBy:{column:"created_at",order:"desc"}})));
     res.forEach((r,i)=>{if(r.error)throw r.error;S.leg[key].files[cats[i][0]]=(r.data||[]).filter(f=>f.id&&!f.name.startsWith("."))});
     S.leg[key].loading=false;}catch(e){S.leg[key]={error:true,files:{}}}
-  if(["legajo","cliente","proveedor"].includes(cur()))safeRender();
+  if(["legajo","cliente","proveedor","posible"].includes(cur()))safeRender();
 }
 const cargarLegajo=id=>cargarArchivos(id,LEG_CATS);
 function archivosHtml(key,cats,titulo,donde){
@@ -1702,7 +1703,7 @@ function bindLegajo(){
 const obrasDeCliente=c=>S.obras.filter(o=>o.clienteId===c.id||(!o.clienteId&&o.cliente&&norm(o.cliente)===norm(c.nombre)));
 const presDeCliente=c=>S.pres.filter(p=>p.clienteId===c.id||(p.cliente&&norm(p.cliente)===norm(c.nombre)));
 function vClientes(){
-  const L=[...S.cli].sort((a,b)=>a.nombre.localeCompare(b.nombre));
+  const L=[...cliConfirmados()].sort((a,b)=>a.nombre.localeCompare(b.nombre));
   const sinFicha=[...new Set(S.obras.filter(o=>o.cliente&&!o.clienteId&&!S.cli.some(c=>norm(c.nombre)===norm(o.cliente))).map(o=>o.cliente))];
   return `<div class="row between"><h2>Clientes</h2><button class="btn pri sm" data-new-cli>+ Cliente</button></div>
   ${sinFicha.length?`<div class="card" style="display:flex;flex-direction:column;gap:8px;border-color:var(--gold)"><b>${sinFicha.length} cliente${sinFicha.length>1?"s":""} de las obras todavía sin ficha</b><span class="note">${sinFicha.map(esc).join(", ")}</span><div><button class="btn sm" id="autoCli">Crear sus fichas</button></div></div>`:""}
@@ -1729,6 +1730,7 @@ function vCliente(){
   <section class="card"><h3 style="margin-bottom:8px">Sus obras</h3>${ob.length?`<div class="list">${ob.map(o=>{const r=resObra(o.id);return `<button class="item" data-edit-obra="${esc(o.id)}"><span class="t">${esc(o.nombre)}</span><span class="s">${esc(o.estado||"")}${o.contratoUsd?" · Contrato "+fmtU(o.contratoUsd):""}</span><span class="m">${fmt(r.cobros)}</span></button>`}).join("")}</div>`:`<div class="empty">No tiene obras asignadas. Asignale la obra desde “Editar datos de la obra”.</div>`}</section>
   <section class="card"><h3 style="margin-bottom:8px">Pagos recibidos (${pagos.length})</h3>${pagos.length?`<div class="list">${pagos.slice(0,30).map(m=>`<button class="item" data-edit-mov="${esc(m.id)}"><span class="t">${esc(m.detalle||"Pago")}</span><span class="s">${esc(fdate(m.fecha))} · ${esc(obraNombre(m.obra))} · Caja ${esc(m.caja)}</span><span class="m" style="color:var(--good)">+ ${fmt(m.monto)}</span></button>`).join("")}</div>`:`<div class="empty">Sin pagos registrados.</div>`}</section>
   <section class="card"><h3 style="margin-bottom:8px">Presupuestos (${pr.length})</h3>${pr.length?`<div class="list">${pr.map(p=>`<button class="item" data-edit-pres="${esc(p.id)}"><span class="t">N° ${esc(p.numero)} · ${esc(p.obra||"")}</span><span class="s">${esc(fdate(p.fecha))} ${presPill(p.estado)}</span><span class="m">${fmt(presTot(p).total)}</span></button>`).join("")}</div>`:`<div class="empty">Sin presupuestos armados en la app.</div>`}</section>
+  ${(c.seguimiento||[]).length?`<details class="card"><summary style="cursor:pointer;font-weight:600">Historial de cuando era posible cliente (${c.seguimiento.length})${c.confirmado?" · confirmó el "+esc(fdate(c.confirmado)):""}</summary><div class="list" style="margin-top:8px">${[...c.seguimiento].reverse().map(x=>`<div class="item" style="cursor:default;display:block"><span class="t">${esc(x.t)}</span><br><span class="s">${esc(fdate(x.f))}${x.por?" · "+esc(x.por):""}</span></div>`).join("")}</div></details>`:""}
   ${archivosHtml("clientes/"+c.id,CLI_CATS,"Carpeta del cliente","de este cliente")}`;
 }
 function bindCliente(){
@@ -1748,8 +1750,156 @@ function openCliente(c){
     ${footBtns(e&&!tieneObras)}</form>`,sh=>{
     wireCommon(sh,"clientes",c.id);
     $("#fcl").onsubmit=async ev=>{ev.preventDefault();const n=$("#c_nom").value.trim();if(!n)return toast("Falta el nombre");
-      if(await save("clientes",c.id,{nombre:n,cuit:$("#c_cuit").value.trim(),telefono:$("#c_tel").value.trim(),mail:$("#c_mail").value.trim(),direccion:$("#c_dir").value.trim(),notas:$("#c_not").value.trim(),creado:c.creado})){closeSheet();toast("Cliente guardado")}};
+      if(await save("clientes",c.id,{...(({id,_por,...r})=>r)(c),nombre:n,cuit:$("#c_cuit").value.trim(),telefono:$("#c_tel").value.trim(),mail:$("#c_mail").value.trim(),direccion:$("#c_dir").value.trim(),notas:$("#c_not").value.trim(),creado:c.creado})){closeSheet();toast("Cliente guardado")}};
   });
+}
+
+/* ---------- posibles clientes (Construcciones y Movimiento de Suelo) ---------- */
+/* Son fichas de la tabla clientes con estado "posible" o "perdido". Al confirmarlos pasan a ser clientes
+   (se borra el estado) y conservan su carpeta de archivos, su seguimiento y sus presupuestos. */
+const POS_ETAPAS=[["nuevo","Nuevo","p-mut"],["enviado","Presupuesto enviado","p-acc"],["negociando","Negociando","p-warn"]];
+const POS_CATS=[["presupuestos","Presupuestos"],["planos","Planos"],["fotos","Fotos"],["otros","Otros"]];
+const POS_ORIGEN=["Recomendación","Instagram","Facebook","WhatsApp","Cartel de obra","Página web","Cliente anterior","Otro"];
+const POS_UN={cons:"🏗️ Construcciones",suelo:"🚜 Movimiento de Suelo"};
+const esPosible=c=>c.estado==="posible"||c.estado==="perdido";
+const cliConfirmados=()=>S.cli.filter(c=>!esPosible(c));
+const posUn=c=>c.unidad==="suelo"?"suelo":"cons";
+const pillPos=c=>{if(c.estado==="perdido")return `<span class="pill p-bad">Perdido</span>`;const x=POS_ETAPAS.find(y=>y[0]===(c.etapa||"nuevo"))||POS_ETAPAS[0];return `<span class="pill ${x[2]}">${x[1]}</span>`};
+const posUlt=c=>{const s=(c.seguimiento||[]).map(x=>x.f).sort().pop();return s||(c.creado?new Date(c.creado).toISOString().slice(0,10):"")};
+const diasDesde=f=>f?Math.round((new Date(hoy()+"T12:00")-new Date(f+"T12:00"))/864e5):null;
+const presMSDe=c=>(S.presMS||[]).filter(p=>p.clienteId===c.id||(p.cliente&&norm(p.cliente)===norm(c.nombre)));
+function proxTxt(c){if(!c.prox)return "";const d=diasDesde(c.prox);
+  if(d>0)return `<span style="color:var(--bad);font-weight:600">Contactar: atrasado ${d} día${d===1?"":"s"}</span>`;
+  if(d===0)return `<span style="color:var(--warn);font-weight:600">Contactar hoy</span>`;
+  return `<span style="color:var(--warn)">Contactar ${esc(dlabel(c.prox))}</span>`}
+async function guardarCli(c,cambios){const {id,_por,...r}=c;
+  try{await db.collection("clientes").doc(id).set({...r,...cambios});return true}catch(e){toast(errMsg(e));return false}}
+/* próximo contacto → pendiente en la Agenda */
+async function posAgenda(c,fecha){
+  const ag=c.agId&&(S.agenda||[]).find(a=>a.id===c.agId);
+  if(!fecha){if(ag&&!ag.hecho)await db.collection("agenda").doc(ag.id).delete().catch(()=>{});return ""}
+  if(S.sinAgenda)return "";
+  const id=ag&&!ag.hecho?ag.id:"ag"+Date.now();
+  const base=ag&&!ag.hecho?(({id:_i,_por,...r})=>r)(ag):{hora:"",asignado:"",asignadoNombre:"",obra:"",rep:"no",creadoPorNombre:miNombre(),creado:Date.now()};
+  await db.collection("agenda").doc(id).set({...base,texto:`📞 Contactar a ${c.nombre} (posible cliente${posUn(c)==="suelo"?" · Mov. de Suelo":""})`,fecha,detalle:[c.que,c.telefono&&"Tel. "+c.telefono].filter(Boolean).join(" · "),hecho:false});
+  return id}
+
+function vPosibles(){
+  const un=S.filt.posU||(unidadActual()==="suelo"?"suelo":"cons"),f=S.filt.posE||"activos",q=norm(S.filt.posQ||"");
+  const deUn=S.cli.filter(c=>esPosible(c)&&posUn(c)===un);
+  const act=deUn.filter(c=>c.estado==="posible"),perd=deUn.filter(c=>c.estado==="perdido");
+  let L=f==="perdidos"?perd:f==="activos"?act:act.filter(c=>(c.etapa||"nuevo")===f);
+  if(q)L=L.filter(c=>norm([c.nombre,c.que,c.telefono,c.zona].join(" ")).includes(q));
+  L.sort((a,b)=>(a.prox||"9999").localeCompare(b.prox||"9999")||posUlt(b).localeCompare(posUlt(a)));
+  const atras=act.filter(c=>c.prox&&c.prox<=hoy()).length;
+  return `<div class="row between"><h2>🌱 Posibles clientes</h2><button class="btn pri sm" id="pos_new">+ Posible cliente</button></div>
+  <div class="chips">${Object.entries(POS_UN).map(([k,l])=>`<button class="chip" aria-pressed="${un===k}" data-posu="${k}">${l}</button>`).join("")}</div>
+  ${atras?`<div class="banner">📞 ${atras} para contactar hoy o atrasado${atras===1?"":"s"}.</div>`:""}
+  <div class="chips">${[["activos",`Todos (${act.length})`],...POS_ETAPAS.map(([k,l])=>[k,`${l} (${act.filter(c=>(c.etapa||"nuevo")===k).length})`]),["perdidos",`Perdidos (${perd.length})`]].map(([k,l])=>`<button class="chip" aria-pressed="${f===k}" data-pose="${k}">${l}</button>`).join("")}</div>
+  ${deUn.length>6?`<input id="pos_q" placeholder="Buscar por nombre, teléfono o qué quiere" value="${esc(S.filt.posQ||"")}">`:""}
+  <div class="list">${L.map(c=>{const u=posUlt(c),d=diasDesde(u);
+    return `<button class="item" data-pos="${esc(c.id)}"><span class="t">${esc(c.nombre)}</span><span class="s">${[c.que,c.zona,c.telefono].filter(Boolean).map(esc).join(" · ")||"Sin datos"}${c.prox&&c.estado==="posible"?"<br>"+proxTxt(c):u?`<br>Último contacto ${d===0?"hoy":d===1?"ayer":"hace "+d+" días"}`:""}</span><span class="m">${pillPos(c)}${c.estimado?`<br><span class="s">${fmt(c.estimado)}</span>`:""}</span></button>`}).join("")
+    ||`<div class="empty">${f==="perdidos"?"No hay posibles clientes perdidos.":"Todavía no hay posibles clientes acá. Tocá “+ Posible cliente” para cargar el primero."}</div>`}</div>`}
+
+function vPosible(){
+  const c=S.cli.find(x=>x.id===S.posSel);
+  if(!c||!esPosible(c))return `<div class="card empty">Elegí un posible cliente desde la lista.</div><button class="btn sm" data-go="posibles">← Posibles clientes</button>`;
+  const un=posUn(c),seg=[...(c.seguimiento||[])].map((x,i)=>({...x,i})).sort((a,b)=>(b.f||"").localeCompare(a.f||"")||b.i-a.i);
+  const prC=presDeCliente(c).sort((a,b)=>(b.numero||0)-(a.numero||0)),prM=presMSDe(c).sort((a,b)=>(b.numero||0)-(a.numero||0));
+  const perd=c.estado==="perdido";
+  return `<div class="row between"><button class="btn sm" data-go="posibles">← Posibles clientes</button><button class="btn sm" id="pos_edit">Editar datos</button></div>
+  <section class="card" style="display:flex;flex-direction:column;gap:8px">
+    <div class="row between" style="align-items:flex-start;gap:8px"><h2 style="margin:0">${esc(c.nombre)}</h2>${pillPos(c)}</div>
+    <div class="note" style="margin:0">${esc(POS_UN[un])}${[c.telefono&&"Tel. "+c.telefono,c.mail,c.zona].filter(Boolean).map(x=>" · "+esc(x)).join("")}</div>
+    ${c.que?`<div><b>Qué quiere:</b> ${esc(c.que)}</div>`:""}
+    <div class="note" style="margin:0">${[c.origen&&"Vino por: "+c.origen,c.estimado&&"Estimado: "+fmt(c.estimado),c.creado&&"Cargado el "+fdate(new Date(c.creado).toISOString().slice(0,10))].filter(Boolean).map(esc).join(" · ")}</div>
+    ${c.telefono?`<div><button class="btn sm" id="pos_wa">📲 Escribirle por WhatsApp</button></div>`:""}
+    ${perd?`<div class="banner">No avanzó${c.motivo?": "+esc(c.motivo):""}.</div>`:`<div class="chips">${POS_ETAPAS.map(([k,l])=>`<button class="chip" aria-pressed="${(c.etapa||"nuevo")===k}" data-posetapa="${k}">${l}</button>`).join("")}</div>`}
+  </section>
+  <section class="card" style="display:flex;flex-direction:column;gap:8px"><h3>Seguimiento</h3>
+    ${perd?"":`<div class="row" style="gap:6px;flex-wrap:wrap"><input id="pos_segT" placeholder="Ej: le mandé el presupuesto por WhatsApp" style="flex:1 1 220px"><input type="date" id="pos_segF" value="${hoy()}" style="width:auto"><button class="btn sm pri" id="pos_segAdd">Anotar</button></div>
+    <div class="row" style="gap:6px;align-items:center;flex-wrap:wrap"><span class="note" style="margin:0">📅 Próximo contacto</span><input type="date" id="pos_prox" value="${esc(c.prox||"")}" style="width:auto">${c.prox?`<button class="btn sm" id="pos_proxNo">Quitar</button>`:""}<span class="note" style="margin:0">${c.prox?"Queda como pendiente en la Agenda.":""}</span></div>`}
+    ${seg.length?`<div class="list">${seg.map(x=>`<div class="item" style="cursor:default;grid-template-columns:minmax(0,1fr) auto;align-items:center"><span><span class="t">${esc(x.t)}</span><br><span class="s">${esc(fdate(x.f))}${x.por?" · "+esc(x.por):""}</span></span>${perd?"":`<button class="btn sm" data-possegdel="${x.i}" aria-label="Borrar anotación">✕</button>`}</div>`).join("")}</div>`:`<div class="empty">Todavía no anotaste ningún contacto.</div>`}
+  </section>
+  <section class="card" style="display:flex;flex-direction:column;gap:8px"><div class="row between"><h3>Presupuestos armados en la app (${prC.length+prM.length})</h3>${perd?"":`<button class="btn sm" id="pos_pres">+ Presupuesto</button>`}</div>
+    ${prC.length||prM.length?`<div class="list">${prC.map(p=>`<button class="item" data-edit-pres="${esc(p.id)}"><span class="t">N° ${esc(p.numero)} · ${esc(p.obra||"")}</span><span class="s">${esc(fdate(p.fecha))} ${presPill(p.estado)}</span><span class="m">${fmt(presTot(p).total)}</span></button>`).join("")}${prM.map(p=>`<button class="item" data-posms="${esc(p.id)}"><span class="t">N° ${esc(String(p.numero||""))} · ${esc(p.trabajo||"")}</span><span class="s">${esc(fdate(p.fecha))} ${pillMS(p.estado)}</span><span class="m">${fmt(calcMS(p).total)}</span></button>`).join("")}</div>`
+      :`<div class="empty">Los presupuestos que le armes en la app con su nombre aparecen acá. Los que tengas en PDF subilos a la carpeta.</div>`}
+  </section>
+  ${archivosHtml("clientes/"+c.id,POS_CATS,"Carpeta","de este posible cliente")}
+  <section class="card" style="display:flex;flex-direction:column;gap:8px">
+    ${perd?`<button class="btn" id="pos_react">↩️ Volver a posibles clientes</button>`
+    :`<h3>¿Confirmó?</h3>
+    <button class="btn pri" id="pos_ok">✅ Confirmó: pasar a Clientes</button>
+    ${un==="cons"?`<button class="btn" id="pos_obra">🏗️ Confirmó y arranca obra: pasar a Clientes y crear la obra</button>`:`<button class="btn" id="pos_okms">🚜 Confirmó: pasar a Clientes y aprobar su presupuesto</button>`}
+    <button class="btn sm" id="pos_perd" style="align-self:center">No avanzó (pasar a Perdidos)</button>`}
+  </section>`}
+
+function openPosible(c,un){
+  const e=!!c;c=c||{nombre:"",estado:"posible",etapa:"nuevo",unidad:un||"cons"};
+  openSheet(`<form id="fpos" style="display:flex;flex-direction:column;gap:12px">${sheetHead(e?c.nombre:"Nuevo posible cliente")}
+    <label class="f">Nombre<input id="p_nom" value="${esc(c.nombre)}" required placeholder="Persona o empresa"></label>
+    <label class="f">Para<select id="p_un">${Object.entries(POS_UN).map(([k,l])=>`<option value="${k}" ${posUn(c)===k?"selected":""}>${l}</option>`).join("")}</select></label>
+    <label class="f">Qué quiere<input id="p_que" value="${esc(c.que||"")}" placeholder="Ej: casa de 120 m², quincho, nivelar un lote"></label>
+    <div class="two"><label class="f">Teléfono<input id="p_tel" inputmode="tel" value="${esc(c.telefono||"")}"></label><label class="f">Mail<input id="p_mail" type="email" value="${esc(c.mail||"")}"></label>
+    <label class="f">Zona o dirección<input id="p_zona" value="${esc(c.zona||"")}" placeholder="Ej: Villa General Belgrano"></label>
+    <label class="f">De dónde vino<select id="p_ori"><option value="">—</option>${POS_ORIGEN.map(o=>`<option ${c.origen===o?"selected":""}>${o}</option>`).join("")}</select></label>
+    <label class="f">Monto estimado (opcional)<input id="p_est" inputmode="decimal" value="${c.estimado?esc(String(c.estimado)):""}" placeholder="En pesos"></label></div>
+    <label class="f">Notas<textarea id="p_not" rows="2">${esc(c.notas||"")}</textarea></label>
+    ${footBtns(e)}</form>`,sh=>{
+    sh.querySelector("[data-close]").onclick=closeSheet;
+    const del=sh.querySelector("[data-del]");if(del)del.onclick=async ev=>{const b=ev.currentTarget;if(!b.dataset.sure){b.dataset.sure=1;b.textContent="Tocá de nuevo: se borra la ficha (los archivos de su carpeta quedan guardados)";return}
+      try{await posAgenda(c,"");await db.collection("clientes").doc(c.id).delete();closeSheet();toast("Borrado");location.hash="posibles"}catch(err){toast(errMsg(err))}};
+    $("#fpos").onsubmit=async ev=>{ev.preventDefault();const n=$("#p_nom").value.trim();if(!n)return toast("Falta el nombre");
+      const d={nombre:n,unidad:$("#p_un").value,que:$("#p_que").value.trim(),telefono:$("#p_tel").value.trim(),mail:$("#p_mail").value.trim(),zona:$("#p_zona").value.trim(),origen:$("#p_ori").value,estimado:num($("#p_est").value)||0,notas:$("#p_not").value.trim()};
+      if(e){if(await guardarCli(c,d)){closeSheet();toast("Guardado")}return}
+      const id=await save("clientes",null,{...d,estado:"posible",etapa:"nuevo",seguimiento:[]});
+      if(id){closeSheet();toast("Posible cliente cargado");S.filt.posU=d.unidad;if(typeof id==="string"){S.posSel=id;location.hash="posible"}}};
+  })}
+
+function bindPosibles(V){
+  V.querySelectorAll("[data-posu]").forEach(b=>b.onclick=()=>{S.filt.posU=b.dataset.posu;render()});
+  V.querySelectorAll("[data-pose]").forEach(b=>b.onclick=()=>{S.filt.posE=b.dataset.pose;render()});
+  V.querySelectorAll("[data-pos]").forEach(b=>b.onclick=()=>{S.posSel=b.dataset.pos;location.hash="posible"});
+  const pn=$("#pos_new");if(pn)pn.onclick=()=>openPosible(null,S.filt.posU||(unidadActual()==="suelo"?"suelo":"cons"));
+  const pq=$("#pos_q");if(pq)pq.oninput=()=>{S.filt.posQ=pq.value;const p=pq.selectionStart;render();const n=$("#pos_q");if(n){n.focus();n.setSelectionRange(p,p)}};
+  if(cur()!=="posible")return;
+  const c=S.cli.find(x=>x.id===S.posSel);if(!c||!esPosible(c))return;
+  bindArchivos("clientes/"+c.id,POS_CATS);
+  $("#pos_edit").onclick=()=>openPosible(c);
+  const wa=$("#pos_wa");if(wa)wa.onclick=()=>abrirWa(`Hola ${c.nombre.split(/\s+/)[0]}! Te escribo de Sinner Construcciones. `,c.telefono);
+  V.querySelectorAll("[data-posetapa]").forEach(b=>b.onclick=async()=>{const et=b.dataset.posetapa;if(et===(c.etapa||"nuevo"))return;
+    const l=POS_ETAPAS.find(x=>x[0]===et)[1];
+    if(await guardarCli(c,{etapa:et,seguimiento:[...(c.seguimiento||[]),{f:hoy(),t:"Pasó a: "+l,por:miNombre()}]}))toast(l)});
+  const add=$("#pos_segAdd");if(add){const go=async()=>{const t=$("#pos_segT").value.trim();if(!t)return toast("Escribí qué pasó");
+      if(await guardarCli(c,{seguimiento:[...(c.seguimiento||[]),{f:$("#pos_segF").value||hoy(),t,por:miNombre()}]}))toast("Anotado")};
+    add.onclick=go;$("#pos_segT").onkeydown=ev=>{if(ev.key==="Enter"){ev.preventDefault();go()}}}
+  V.querySelectorAll("[data-possegdel]").forEach(b=>b.onclick=async()=>{if(!b.dataset.sure){b.dataset.sure=1;b.textContent="¿Borrar?";return}
+    const s=[...(c.seguimiento||[])];s.splice(+b.dataset.possegdel,1);await guardarCli(c,{seguimiento:s})});
+  const px=$("#pos_prox");if(px)px.onchange=async()=>{const f=px.value;busy("Guardando…");const agId=await posAgenda(c,f);
+    busyEnd(await guardarCli(c,{prox:f,agId}),"Guardado");toast(f?"📅 Quedó en la Agenda para el "+dlabel(f):"Sin próximo contacto")};
+  const pxn=$("#pos_proxNo");if(pxn)pxn.onclick=async()=>{await posAgenda(c,"");await guardarCli(c,{prox:"",agId:""});toast("Sin próximo contacto")};
+  V.querySelectorAll("[data-edit-pres]").forEach(b=>b.onclick=()=>openPres(S.pres.find(x=>x.id===b.dataset.editPres)));
+  V.querySelectorAll("[data-posms]").forEach(b=>b.onclick=()=>openPresMS((S.presMS||[]).find(x=>x.id===b.dataset.posms)));
+  const pp=$("#pos_pres");if(pp)pp.onclick=()=>{
+    if(posUn(c)==="suelo"){openPresMS();const i=$("#ms_cli");if(i)i.value=c.nombre;return}
+    openPres({numero:S.pres.reduce((a,x)=>Math.max(a,+x.numero||0),0)+1,fecha:hoy(),cliente:c.nombre,clienteId:c.id,obra:c.que||"",estado:"Borrador",ganancia:0,iva:0,cotizacion:S.cfg.cotizacion||0,notas:"",items:[]})};
+  /* confirmar: pasa a Clientes (misma ficha, misma carpeta) */
+  const confirmar=async(nota)=>{busy("Pasando a Clientes…");await posAgenda(c,"");
+    const ok=await guardarCli(c,{estado:"",etapa:"",prox:"",agId:"",confirmado:hoy(),seguimiento:[...(c.seguimiento||[]),{f:hoy(),t:nota,por:miNombre()}]});
+    busyEnd(ok,ok?"Ya es cliente":"No se pudo");if(ok){S.cliSel=c.id;location.hash="cliente"}return ok};
+  const ok=$("#pos_ok");if(ok)ok.onclick=()=>confirmar("✅ Confirmó: pasó a Clientes");
+  const ob=$("#pos_obra");if(ob)ob.onclick=async()=>{if(await confirmar("✅ Confirmó y arrancó obra"))openObra(null,{nombre:c.que?`${c.que} · ${c.nombre}`:c.nombre,cliente:c.nombre,clienteId:c.id,estado:"En curso"})};
+  const oms=$("#pos_okms");if(oms)oms.onclick=async()=>{const pend=presMSDe(c).filter(p=>(p.estado||"espera")==="espera");
+    if(await confirmar("✅ Confirmó: pasó a Clientes")){for(const p of pend){const {id,_por,...r}=p;await db.collection("presupuestos").doc(id).set({...r,estado:"aprobado",clienteId:c.id})}
+      if(pend.length)toast(`Ya es cliente · ${pend.length} presupuesto${pend.length===1?"":"s"} aprobado${pend.length===1?"":"s"}`);else toast("Ya es cliente. No tenía presupuestos esperando: armalo en Movimiento de Suelo.")}};
+  const pe=$("#pos_perd");if(pe)pe.onclick=()=>openSheet(`<form id="fperd" style="display:flex;flex-direction:column;gap:12px">${sheetHead("No avanzó")}
+      <label class="f">Por qué (opcional)<input id="pd_m" placeholder="Ej: le pareció caro, eligió otra constructora, lo deja para más adelante"></label>
+      <p class="note" style="margin:0">Va a Perdidos con todo su historial y su carpeta. Si vuelve, lo reactivás desde ahí.</p>
+      <div class="row between"><span></span><button class="btn pri" type="submit">Pasar a Perdidos</button></div></form>`,sh=>{
+      sh.querySelector("[data-close]").onclick=closeSheet;
+      $("#fperd").onsubmit=async ev=>{ev.preventDefault();const m=$("#pd_m").value.trim();await posAgenda(c,"");
+        if(await guardarCli(c,{estado:"perdido",motivo:m,prox:"",agId:"",seguimiento:[...(c.seguimiento||[]),{f:hoy(),t:"No avanzó"+(m?": "+m:""),por:miNombre()}]})){closeSheet();toast("Pasó a Perdidos")}}});
+  const re=$("#pos_react");if(re)re.onclick=async()=>{if(await guardarCli(c,{estado:"posible",motivo:"",seguimiento:[...(c.seguimiento||[]),{f:hoy(),t:"Se reactivó",por:miNombre()}]}))toast("De vuelta en posibles clientes")};
 }
 
 /* ---------- proveedores ---------- */
@@ -2044,14 +2194,14 @@ function menuItems(){
   const enc=isEnc();
   if(enc)return [["General",[["portada","🏠","Inicio"],["inicio","📋","Mi día"],["caja","💵","Gastos y mi caja"],["cierre","🔒","Cierre de caja"],["jornales","👷","Jornales"],["bitacora","📒","Bitácora"],["stock","📦","Stock de materiales"],["agenda","📅","Agenda"]]]];
   const un=unidadActual();
-  if(un==="suelo")return [["",[["ms","🚜","Presupuestos y trabajos"],["msd","👷","Dueños de máquinas"],["agenda","📅","Agenda"],["general","📊","Vista general"],["sec-admin","⚙️","Administración"]]]];
+  if(un==="suelo")return [["",[["ms","🚜","Presupuestos y trabajos"],["posibles","🌱","Posibles clientes"],["msd","👷","Dueños de máquinas"],["agenda","📅","Agenda"],["general","📊","Vista general"],["sec-admin","⚙️","Administración"]]]];
   if(un==="inmo"||un==="mkt")return [["",[["pronto","🕒","En preparación"],["agenda","📅","Agenda"],["general","📊","Vista general"],["sec-admin","⚙️","Administración"]]]];
   return [["",[["sec-inicio","🏠","Inicio"],["agenda","📅","Agenda"],["sec-dinero","💵","Dinero"],["sec-obras","🏗️","Obras"],["sec-personal","👥","Personal"],["sec-empresa","🏢","Empresa"],["sec-admin","⚙️","Administración"],["general","📊","Vista general"]]]];
 }
 const SECC={
   inicio:["🏠","Inicio",[["portada","🏠","Pantalla de inicio","Lo del día y accesos rápidos"],["inicio","📊","Resumen del mes","Ingresos, gastos y obras"],["buscar","🔎","Buscar","Cualquier movimiento o dato"]]],
   dinero:["💵","Dinero",[["caja","💵","Cajas y movimientos","Saldos de cada caja"],["cierre","🔒","Apertura y cierre","Cierre diario de cajas"],["usd","💲","Dólares y cambios","Pases y cambios"],["tarjetas","💳","Tarjetas de crédito","Compras y cuotas"],["proyeccion","📈","Proyección de pagos","Qué hay que pagar cada semana"],["fede","👤","Caja de Federico","Ingresos y gastos personales"]],[["pagorem","📄","Pago con remito"]]],
-  obras:["🏗️","Obras",[["obras","🏗️","Obras","Legajos, contratos y adicionales"],["bitacora","📒","Bitácora","Días trabajados y fotos"],["jornales","👷","Jornales","Personas por obra y día"],["presupuestos","📐","Precios y presupuestos","Lista de precios y calculadora"],["stock","📦","Stock de materiales","Por obra y galpón"]],[["newobra","🏗️","Obra"]]],
+  obras:["🏗️","Obras",[["obras","🏗️","Obras","Legajos, contratos y adicionales"],["bitacora","📒","Bitácora","Días trabajados y fotos"],["jornales","👷","Jornales","Personas por obra y día"],["presupuestos","📐","Precios y presupuestos","Lista de precios y calculadora"],["posibles","🌱","Posibles clientes","Contactos, presupuestos y carpetas"],["stock","📦","Stock de materiales","Por obra y galpón"]],[["newobra","🏗️","Obra"]]],
   personal:["👥","Personal",[["sueldos","🧾","Sueldos","Planillas y pagos"],["jornales","👷","Jornales","Personas por obra y día"],["encargados","🦺","Encargados","Accesos y obras a cargo"],["sueldos|emp","🪪","Empleados","Fichas, jornal y sueldo fijo"]],[["newenc","🦺","Encargado"]]],
   empresa:["🏢","Empresa",[["empresa","🏢","Gastos, herramientas y vehículos","Galpón y gastos generales"],["clientes","🤝","Clientes","Fichas y legajos"],["proveedores","🚚","Proveedores","Contactos y compras"]],[["newcli","🤝","Cliente"],["newprov","🚚","Proveedor"],["newherr","🛠️","Herramienta"]]],
   admin:["⚙️","Administración",[["@users","👥","Usuarios y contraseñas","Crear, cambiar y compartir accesos"],["@cfg","⚙️","Ajustes","Precios, jornal y saldos"],["@pack","📥","Importar datos","Archivos .json"],["@backup","💾","Copia de seguridad","Descargar todo"],["@link","🔗","Link de la app","Compartir por WhatsApp o copiar"]]]};
@@ -3188,7 +3338,7 @@ function vMS(){
   const mes=S.filt.msmes||hoy().slice(0,7),est=S.filt.msest||"",b=balanceMS(mes);
   const meses=[...new Set([hoy().slice(0,7),...(S.presMS||[]).map(p=>(p.fecha||"").slice(0,7))])].sort().reverse();
   let L=[...(S.presMS||[])].sort((a,b2)=>(b2.numero||0)-(a.numero||0));if(est)L=L.filter(p=>(p.estado||"espera")===est);
-  return `<div class="row between"><h2>🚜 Movimiento de Suelo</h2><div class="row" style="gap:6px"><button class="btn sm" id="ms_cfg">Ajustes</button><button class="btn pri sm" id="ms_new">+ Presupuesto</button></div></div>
+  return `<div class="row between"><h2>🚜 Movimiento de Suelo</h2><div class="row" style="gap:6px"><button class="btn sm" data-go="posibles" id="ms_pos">🌱 Posibles clientes</button><button class="btn sm" id="ms_cfg">Ajustes</button><button class="btn pri sm" id="ms_new">+ Presupuesto</button></div></div>
   <label class="f" style="max-width:240px">Balance del mes<select id="ms_mes">${meses.map(x=>`<option value="${x}" ${x===mes?"selected":""}>${esc(mlabel(x))}</option>`).join("")}</select></label>
   <div class="grid">
     <section class="card stat" style="margin:0"><div class="lbl">Presupuestos</div><div class="num">${b.n}</div><div class="note" style="margin:0">${b.ap} aprobados · ${b.esp} esperando · ${b.rech} no</div></section>
