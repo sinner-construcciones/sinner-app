@@ -129,7 +129,7 @@ function saldoObra(o,r){const ad=adicDe(o);if(!o.contratoUsd&&!ad.usd&&!ad.ars)r
 const aUsd=n=>{const b=num(S.cfg.cotizacion);return b?"≈ "+fmtU(Math.round(n/b)):""};
 
 /* ---------- navegación ---------- */
-const VERSION="02/12 12:25";
+const VERSION="02/12 12:55";
 const VIEWS=["tarjetas","usd","fede","portada","inicio","cierre","empresa","sueldos","legajo","clientes","cliente","proveedores","proveedor","caja","jornales","bitacora","obras","presupuestos","buscar","encargados","proyeccion","agenda","sec-inicio","sec-dinero","sec-obras","sec-personal","sec-empresa","sec-admin","ms","msd","general","pronto","stock","posibles","posible"];
 const VIEWS_ENC=["portada","inicio","caja","cierre","jornales","bitacora","agenda","stock"];
 const isEnc=()=>S.rol==="encargado";
@@ -1428,7 +1428,7 @@ function openPres(p,extraItems){
   if(extraItems)st.items=[...(st.items||[]),...extraItems];
   if(!st.items.length)st.items=[{d:"",cant:1,unid:"u",precio:""}];
   const itemsHtml=()=>st.items.map((it,k)=>`<div class="card" style="padding:10px;display:flex;flex-direction:column;gap:8px;background:var(--soft)">
-    <label class="f">Ítem ${k+1}<input data-i="${k}" data-k="d" value="${esc(it.d)}" placeholder="Ej: Placa EPS 10 cm"></label>
+    <label class="f">Ítem ${k+1}<input data-i="${k}" data-k="d" list="dl_mat" autocomplete="off" value="${esc(it.d)}" placeholder="Escribí y elegí de la lista de precios, o poné lo que quieras"></label>
     <div style="display:grid;grid-template-columns:1fr 1fr 1.6fr auto;gap:8px;align-items:end">
       <label class="f">Cant.<input data-i="${k}" data-k="cant" inputmode="decimal" value="${esc(it.cant)}"></label>
       <label class="f">Unidad<input data-i="${k}" data-k="unid" value="${esc(it.unid)}" placeholder="m², u, gl"></label>
@@ -1439,7 +1439,9 @@ function openPres(p,extraItems){
   openSheet(`<form id="fp" style="display:flex;flex-direction:column;gap:12px">${sheetHead(e?"Presupuesto N° "+st.numero:"Nuevo presupuesto")}
     <div class="two"><label class="f">Cliente<input id="p_cli" list="dl_cli" value="${esc(st.cliente)}"><datalist id="dl_cli">${S.cli.map(c=>`<option value="${esc(c.nombre)}"></option>`).join("")}</datalist></label><label class="f">Obra / dirección<input id="p_obra" value="${esc(st.obra)}"></label>
     <label class="f">Fecha<input type="date" id="p_fecha" value="${esc(st.fecha)}"></label><label class="f">Estado<select id="p_est">${EST_P.map(x=>`<option ${st.estado===x?"selected":""}>${x}</option>`).join("")}</select></label></div>
-    <h3>Ítems</h3><div id="p_items" style="display:flex;flex-direction:column;gap:8px">${itemsHtml()}</div>
+    <h3>Ítems</h3><p class="note" style="margin:0">Al escribir el ítem te sugiere materiales de la lista de precios: si elegís uno, completa la unidad y el precio en pesos. Todo se puede cambiar a mano.</p>
+    <datalist id="dl_mat">${lista().map(i=>`<option value="${esc(i.nombre)}">${esc([i.rubro,i.proveedor,i.unidad].filter(Boolean).join(" · "))}${+i.precio?" · "+esc(fmt(precioARS(i))):""}</option>`).join("")}</datalist>
+    <div id="p_items" style="display:flex;flex-direction:column;gap:8px">${itemsHtml()}</div>
     <button type="button" class="btn" id="p_add">+ Agregar ítem</button>
     <div class="two"><label class="f">IVA %<input id="p_iva" inputmode="decimal" value="${esc(st.iva)}" placeholder="0 o 10,5 o 21"></label>
     <label class="f">Dólar blue<input id="p_cot" inputmode="decimal" value="${esc(st.cotizacion||"")}"></label></div>
@@ -1450,7 +1452,11 @@ function openPres(p,extraItems){
     ${footBtns(e)}</form>`,sh=>{
     wireCommon(sh,"presupuestos",st.id);
     const refreshTot=()=>$("#p_tot").innerHTML=totHtml();
-    const wireItems=()=>{sh.querySelectorAll("#p_items input").forEach(i=>i.oninput=()=>{st.items[+i.dataset.i][i.dataset.k]=i.value;refreshTot()});
+    const wireItems=()=>{sh.querySelectorAll("#p_items input").forEach(i=>i.oninput=()=>{const it=st.items[+i.dataset.i];it[i.dataset.k]=i.value;
+        if(i.dataset.k==="d"){const m=lista().find(x=>(x.nombre||"").toLowerCase()===i.value.trim().toLowerCase());
+          if(m){it.unid=m.unidad||it.unid;if(+m.precio)it.precio=Math.round(precioARS(m)*100)/100;
+            const box=i.closest(".card");const u=box.querySelector('[data-k="unid"]'),pr=box.querySelector('[data-k="precio"]');if(u)u.value=it.unid;if(pr)pr.value=it.precio}}
+        refreshTot()});
       sh.querySelectorAll("[data-rm]").forEach(b=>b.onclick=()=>{st.items.splice(+b.dataset.rm,1);if(!st.items.length)st.items.push({d:"",cant:1,unid:"u",precio:""});$("#p_items").innerHTML=itemsHtml();wireItems();refreshTot()})};
     wireItems();
     $("#p_add").onclick=()=>{st.items.push({d:"",cant:1,unid:"u",precio:""});$("#p_items").innerHTML=itemsHtml();wireItems();sh.querySelector(`[data-i="${st.items.length-1}"][data-k="d"]`).focus()};
@@ -2475,7 +2481,8 @@ function openDictado(){
     $("#dc_go").onclick=async()=>{try{rec&&grabando&&rec.stop()}catch(e){}
       const t=txt.value.trim();if(t.length<5)return toast("Contá qué hay que presupuestar");
       const g=$("#dc_go");g.disabled=true;g.textContent="Armando… (unos segundos)";est.textContent="La IA está calculando cantidades y precios.";
-      try{const {data,error}=await sb.functions.invoke("presupuesto-ia",{body:{texto:t}});
+      try{let {data,error}=await sb.functions.invoke("presupuesto-ia-",{body:{texto:t}});
+        if(error&&(String(error.message||"").includes("Failed to send")||(error.context&&error.context.status===404))){({data,error}=await sb.functions.invoke("presupuesto-ia",{body:{texto:t}}))}
         if(error){let m="";try{m=(await error.context.json()).error}catch(_){}
           throw new Error(m||(String(error.message||"").includes("Failed to send")?"Falta activar la IA en Supabase (función presupuesto-ia).":"La IA no respondió."))}
         if(data&&data.error)throw new Error(data.error);
