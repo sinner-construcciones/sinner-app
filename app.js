@@ -129,7 +129,7 @@ function saldoObra(o,r){const ad=adicDe(o);if(!o.contratoUsd&&!ad.usd&&!ad.ars)r
 const aUsd=n=>{const b=num(S.cfg.cotizacion);return b?"≈ "+fmtU(Math.round(n/b)):""};
 
 /* ---------- navegación ---------- */
-const VERSION="02/12 17:59";
+const VERSION="02/12 18:02";
 const VIEWS=["tarjetas","usd","fede","portada","inicio","cierre","empresa","sueldos","legajo","clientes","cliente","proveedores","proveedor","caja","jornales","bitacora","obras","presupuestos","buscar","encargados","proyeccion","agenda","sec-inicio","sec-dinero","sec-obras","sec-personal","sec-empresa","sec-admin","ms","msd","general","pronto","stock","posibles","posible","fijos"];
 const VIEWS_ENC=["portada","inicio","caja","cierre","jornales","bitacora","agenda","stock"];
 const isEnc=()=>S.rol==="encargado";
@@ -3160,7 +3160,17 @@ async function ajustarVehiculos(){const V=S.inv||[],g=id=>V.find(i=>i.id===id);l
   if(a&&!g("veh-amarok-numa")){await save("inventario","veh-amarok-numa",{clase:"vehiculo",nombre:"Amarok Numa",marca:"VW Amarok",patente:"",responsable:"Numa",ubic:"galpon",estado:"Bueno",cantidad:1,valor:0,notas:""});n++}
   const h=g("veh-hilux");if(h&&!h.responsable){await save("inventario","veh-hilux",{...lim(h),responsable:"Empresa"});n++}
   return n}
-async function sembrarFijos(){let veh=0;try{veh=await ajustarVehiculos()}catch(e){}const P=proy();if(P.fijosBase)return veh>0;const tiene=n=>P.items.some(i=>esFijo(i)&&(i.concepto||"").trim().toLowerCase()===n.toLowerCase());
+/* una sola vez: los gastos viejos de "Hilux" o de la camioneta de Fede van a la Amarok de Federico; los de la Amarok pagados por Numa, a la Amarok de Numa */
+async function reasignarGastosVeh(){const P=proy();if(P.vehMig1||!(S.inv||[]).some(i=>i.id==="veh-amarok-numa"))return 0;
+  const rows=[];for(const m of S.movs.filter(x=>x.tipo==="egreso")){const det=(m.detalle||"").toLowerCase(),fede=/\bfede(rico)?\b/.test(det),numa=/\bnuma\b/.test(det);let v=null;
+    if(m.vehiculo==="veh-hilux"||(!m.vehiculo&&/hilux/.test(det)))v="veh-amarok";
+    else if(m.vehiculo==="veh-amarok"&&(m.caja==="Numa"||numa)&&!fede)v="veh-amarok-numa";
+    else if(!m.vehiculo&&/amarok/.test(det))v=(m.caja==="Numa"||numa)&&!fede?"veh-amarok-numa":"veh-amarok";
+    else if(!m.vehiculo&&/camioneta/.test(det)&&(fede||m.caja==="Federico"))v="veh-amarok";
+    if(v&&v!==m.vehiculo){const {id,_por,...d}=m;rows.push({id,data:{...d,vehiculo:v},actualizado:new Date().toISOString()})}}
+  for(let i=0;i<rows.length;i+=200){const {error}=await sb.from("movimientos").upsert(rows.slice(i,i+200));if(error)throw error}
+  const P2=proy();P2.vehMig1=true;await guardarProy(P2);if(rows.length)await cargarTabla("movimientos");return rows.length}
+async function sembrarFijos(){let veh=0;try{veh=await ajustarVehiculos();const r=await reasignarGastosVeh();if(r){veh+=r;toast(r+" gastos de camionetas reasignados")}}catch(e){}const P=proy();if(P.fijosBase)return veh>0;const tiene=n=>P.items.some(i=>esFijo(i)&&(i.concepto||"").trim().toLowerCase()===n.toLowerCase());
   const ym=hoy().slice(0,7);let k=0;
   for(const [c,r,v] of FIJOS_BASE)if(!tiene(c))P.items.push({id:"f"+Date.now()+(k++),tipo:"egreso",obra:"_admin",concepto:c,rubro:r,moneda:"ARS",monto:0,frec:"mensual",cuotas:0,fecha:ym+"-10",hasta:"",nota:"",pagos:{},creado:Date.now(),...(v?{vehiculo:v}:{})});
   P.fijosBase=true;await guardarProy(P);return true}
