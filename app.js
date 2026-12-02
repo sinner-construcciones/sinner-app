@@ -45,6 +45,7 @@ const IVAS=[[0,"Sin IVA"],[21,"IVA 21%"],[10.5,"IVA 10,5%"]];
 const duenosMS=()=>S.cfg.duenosMaquinas&&S.cfg.duenosMaquinas.length?S.cfg.duenosMaquinas:["Marcelo","Máximo"];
 const EST_MS=[["espera","Esperando","p-warn"],["aprobado","Aprobado","p-good"],["rechazado","No aprobado","p-mut"]];
 const pillMS=e=>{const x=EST_MS.find(y=>y[0]===(e||"espera"))||EST_MS[0];return `<span class="pill ${x[2]}">${x[1]}</span>`};
+const jorObra = j=>j.obra==="_garantia"?(j.obraTexto||"Obra no cargada"):obraNombre(j.obra);
 const obraNombre = id=>(S.obras.find(o=>o.id===id)||SIN_OBRA.find(o=>o.id===id)||{nombre:id?"(obra borrada)":"Sin obra"}).nombre;
 const obrasActivas = ()=>S.obras.filter(o=>o.estado!=="Terminada");
 const sortObras = arr=>[...arr].sort((a,b)=>(a.estado==="Terminada")-(b.estado==="Terminada")||a.nombre.localeCompare(b.nombre));
@@ -103,8 +104,9 @@ function resObra(id){
   const j=S.jorn.filter(x=>x.obra===id);
   const cantJ=j.reduce((a,x)=>a+(+x.cantidad||0),0);
   const costoJ=costoManoObra(id);
+  const jg=j.filter(x=>x.garantia),cantG=jg.reduce((a,x)=>a+(+x.cantidad||0),0),costoG=Math.min(costoJ,jg.reduce((a,x)=>a+(+x.cantidad||0)*(+x.costoUnit||S.cfg.costoJornal),0));
   const b=S.bit.filter(x=>x.obra===id);
-  return {cobros,cobrosU,gastos,cantJ,costoJ,res:cobros-gastos-costoJ,
+  return {cobros,cobrosU,gastos,cantJ,costoJ,cantG,costoG,res:cobros-gastos-costoJ,
     trab:b.filter(x=>x.trabajo==="si").length,parc:b.filter(x=>x.trabajo==="parcial").length,perd:b.filter(x=>x.trabajo==="no").length}
 }
 
@@ -129,7 +131,7 @@ function saldoObra(o,r){const ad=adicDe(o);if(!o.contratoUsd&&!ad.usd&&!ad.ars)r
 const aUsd=n=>{const b=num(S.cfg.cotizacion);return b?"≈ "+fmtU(Math.round(n/b)):""};
 
 /* ---------- navegación ---------- */
-const VERSION="02/12 18:02";
+const VERSION="02/12 18:04";
 const VIEWS=["tarjetas","usd","fede","portada","inicio","cierre","empresa","sueldos","legajo","clientes","cliente","proveedores","proveedor","caja","jornales","bitacora","obras","presupuestos","buscar","encargados","proyeccion","agenda","sec-inicio","sec-dinero","sec-obras","sec-personal","sec-empresa","sec-admin","ms","msd","general","pronto","stock","posibles","posible","fijos"];
 const VIEWS_ENC=["portada","inicio","caja","cierre","jornales","bitacora","agenda","stock"];
 const isEnc=()=>S.rol==="encargado";
@@ -253,19 +255,21 @@ function vCaja(){
 function vJornales(){
   const mes=S.filt.mes==="todo"?hoy().slice(0,7):S.filt.mes;
   const L=S.jorn.filter(j=>(j.fecha||"").startsWith(mes)).sort((a,b)=>b.fecha.localeCompare(a.fecha));
-  const por={};for(const j of L){por[j.obra]=(por[j.obra]||0)+(+j.cantidad||0)}
+  const por={};for(const j of L){const k=(j.garantia?"🛡️ Garantía · ":"")+jorObra(j);por[k]=(por[k]||0)+(+j.cantidad||0)}
+  const G=L.filter(j=>j.garantia),gC=G.reduce((a,j)=>a+(+j.cantidad||0),0),gP=G.reduce((a,j)=>a+(+j.cantidad||0)*(+j.costoUnit||S.cfg.costoJornal),0);
   let html="",last="";
   for(const j of L){if(j.fecha!==last){html+=`<div class="day">${esc(dlabel(j.fecha))}</div>`;last=j.fecha}
-    html+=`<button class="item" data-edit-jor="${esc(j.id)}"><span class="t">${esc(obraNombre(j.obra))}</span><span class="s">${esc(j.nota||"")}</span><span class="m">${+j.cantidad} jornal${+j.cantidad===1?"":"es"}</span></button>`}
+    html+=`<button class="item" data-edit-jor="${esc(j.id)}"><span class="t">${j.garantia?"🛡️ Garantía · ":""}${esc(jorObra(j))}</span><span class="s">${esc(j.nota||"")}</span><span class="m">${+j.cantidad} jornal${+j.cantidad===1?"":"es"}</span></button>`}
   const tot=L.reduce((a,j)=>a+(+j.cantidad||0),0);
   return `<h2>Jornales · ${esc(mlabel(mes))}</h2>
   ${isEnc()?`<div class="row" style="gap:8px"><button class="btn pri" id="enc_gasto" style="flex:1">+ Gasto</button><button class="btn" id="enc_pdf" style="flex:1">📄 Subir planilla de sueldos (PDF)</button></div>`:""}
   <p class="note" style="margin:0">Se carga cantidad de jornales por obra y por día.${isEnc()?"":` Costo por jornal: ${fmt(S.cfg.costoJornal)}. Los sueldos fijos van aparte, como movimiento de caja.`}</p>
   <section class="card"><h3 style="margin-bottom:8px">Total del mes por obra</h3>
-  ${Object.keys(por).length?`<table><tbody>${Object.entries(por).map(([o,c])=>`<tr><td>${esc(obraNombre(o))}</td><td>${c}</td>${isEnc()?"":`<td>${fmt(c*S.cfg.costoJornal)}</td>`}</tr>`).join("")}</tbody>
+  ${Object.keys(por).length?`<table><tbody>${Object.entries(por).map(([o,c])=>`<tr><td>${esc(o)}</td><td>${c}</td>${isEnc()?"":`<td>${fmt(c*S.cfg.costoJornal)}</td>`}</tr>`).join("")}</tbody>
   <tfoot><tr><td>Total</td><td>${tot}</td>${isEnc()?"":`<td>${fmt(L.reduce((a,j)=>a+(+j.cantidad||0)*(+j.costoUnit||S.cfg.costoJornal),0))}</td>`}</tr></tfoot></table>`:`<div class="empty">Sin jornales cargados este mes.</div>`}</section>
+  ${gC?`<div class="banner">🛡️ Garantías del mes: ${gC} jornal${gC===1?"":"es"}${isEnc()?"":" · "+fmt(gP)}</div>`:""}
   <div class="list">${html}</div>
-  <div class="fab"><button class="btn pri" data-new="jor">+ Jornales</button></div>`;
+  <div class="fab"><button class="btn" data-new="jorgar">🛡️ Garantía</button><button class="btn pri" data-new="jor">+ Jornales</button></div>`;
 }
 
 const DIAS_L=["Domingo","Lunes","Martes","Miércoles","Jueves","Viernes","Sábado"];
@@ -846,7 +850,7 @@ function buscarRes(){
   const out=[],enc=typeof isEnc==="function"&&isEnc();
   if(q.que==="todo"||q.que==="movs")for(const m of S.movs){if(!inR(m.fecha))continue;
     if(ok([m.detalle,m.categoria,m.caja,m.cajaDestino,m.tipo==="pase"?"pase transferencia":m.tipo==="ingreso"?"entrada ingreso cobro":"salida gasto egreso",m.tipo!=="pase"?obraNombre(m.obra):"",Math.round(+m.monto||0),fmt(m.monto)]))out.push({k:"mov",f:m.fecha,x:m})}
-  if(q.que==="todo"||q.que==="jorn")for(const j of S.jorn){if(!inR(j.fecha))continue;if(ok([obraNombre(j.obra),j.nota,"jornal jornales",j.cantidad]))out.push({k:"jor",f:j.fecha,x:j})}
+  if(q.que==="todo"||q.que==="jorn")for(const j of S.jorn){if(!inR(j.fecha))continue;if(ok([jorObra(j),j.nota,"jornal jornales"+(j.garantia?" garantia garantía":""),j.cantidad]))out.push({k:"jor",f:j.fecha,x:j})}
   if(q.que==="todo"||q.que==="bit")for(const b of S.bit){if(!inR(b.fecha))continue;
     if(ok([obraNombre(b.obra),b.motivo,b.detalle,"bitacora",b.trabajo==="si"?"se trabajo":b.trabajo==="no"?"no se trabajo":"parcial"]))out.push({k:"bit",f:b.fecha,x:b})}
   if((q.que==="todo"||q.que==="pres")&&!enc)for(const p of S.pres){if(!inR(p.fecha))continue;
@@ -861,7 +865,7 @@ function buscarRes(){
   const lim=out.slice(0,300);let html="",last="";
   for(const r of lim){if(r.f!==last){html+=`<div class="day">${r.f?esc(dlabel(r.f)):"Sin fecha"}</div>`;last=r.f}const x=r.x;
     if(r.k==="mov"){const pase=x.tipo==="pase";html+=`<button class="item" data-edit-mov="${esc(x.id)}"><span class="t">${pase?`Pase ${esc(x.caja)} → ${esc(x.cajaDestino)}`:esc(x.detalle||x.categoria||"Movimiento")}</span><span class="s">Caja ${esc(x.caja)}${pase?"":" · "+esc(obraNombre(x.obra))+(x.categoria?" · "+esc(x.categoria):"")}</span><span class="m" style="color:${x.tipo==="ingreso"?"var(--good)":"var(--ink)"}">${pase?"":x.tipo==="ingreso"?"+ ":"− "}${fmt(x.monto)}</span></button>`}
-    else if(r.k==="jor")html+=`<button class="item" data-edit-jor="${esc(x.id)}"><span class="t">Jornales · ${esc(obraNombre(x.obra))}</span><span class="s">${esc(x.nota||"")}</span><span class="m">${+x.cantidad} jornal${+x.cantidad===1?"":"es"}</span></button>`;
+    else if(r.k==="jor")html+=`<button class="item" data-edit-jor="${esc(x.id)}"><span class="t">${x.garantia?"🛡️ Garantía":"Jornales"} · ${esc(jorObra(x))}</span><span class="s">${esc(x.nota||"")}</span><span class="m">${+x.cantidad} jornal${+x.cantidad===1?"":"es"}</span></button>`;
     else if(r.k==="bit")html+=`<button class="item" data-edit-bit="${esc(x.id)}"><span class="t">Bitácora · ${esc(obraNombre(x.obra))}</span><span class="s">${x.motivo&&x.trabajo!=="si"?esc(x.motivo)+(x.detalle?" — ":""):""}${esc(x.detalle||"")}</span><span class="m">${pillTrab(x.trabajo)}</span></button>`;
     else if(r.k==="inv")html+=`<button class="item" data-edit-inv="${esc(x.id)}"><span class="t">Herramienta · ${esc(x.nombre)}</span><span class="s">${esc(ubicNombre(x.ubic))}${x.responsable?" · "+esc(x.responsable):""}</span><span class="m"><span class="pill p-mut">${esc(x.estado||"Bueno")}</span></span></button>`;
     else html+=`<button class="item" data-edit-pres="${esc(x.id)}"><span class="t">Presupuesto N° ${esc(x.numero)} · ${esc(x.cliente||"Sin cliente")}</span><span class="s">${esc(x.obra||"")} ${presPill(x.estado)}</span><span class="m">${fmt(presTot(x).total)}</span></button>`;
@@ -906,7 +910,7 @@ function bindView(v){
   const bk=V.querySelector("[data-secback]");if(bk)bk.onclick=()=>location.hash="sec-"+bk.dataset.secback;
   const cq=V.querySelector("#cajaQ");if(cq){cq.oninput=()=>{S.filt.cq=cq.value;const pos=cq.selectionStart;render();const n=$("#cajaQ");if(n){n.focus();try{n.setSelectionRange(pos,pos)}catch(e){}}}}
   V.querySelectorAll("[data-go]").forEach(b=>b.onclick=()=>location.hash=b.dataset.go);
-  V.querySelectorAll("[data-new]").forEach(b=>b.onclick=()=>({mov:()=>openMov(),jor:()=>openJor(),bit:()=>openBit(),obra:()=>openObra(),pres:()=>openPres()}[b.dataset.new])());
+  V.querySelectorAll("[data-new]").forEach(b=>b.onclick=()=>({mov:()=>openMov(),jor:()=>openJor(),jorgar:()=>openJor(null,{garantia:true}),bit:()=>openBit(),obra:()=>openObra(),pres:()=>openPres()}[b.dataset.new])());
   V.querySelectorAll("[data-edit-pres]").forEach(b=>b.onclick=()=>openPres(S.pres.find(x=>x.id===b.dataset.editPres)));
   const ib=$("#impBtn");if(ib)ib.onclick=runImport;
   V.querySelectorAll("[data-emp]").forEach(b=>b.onclick=()=>{S.filt.emp=b.dataset.emp;render()});
@@ -1248,19 +1252,28 @@ function openMov(m,preset){
 }
 
 /* jornales */
-function openJor(j){
-  const e=!!j; j=j||{fecha:hoy(),cantidad:"",obra:obrasActivas()[0]?.id||""};
-  openSheet(`<form id="fj" style="display:flex;flex-direction:column;gap:12px">${sheetHead(e?"Editar jornales":"Cargar jornales")}
+function openJor(j,pre={}){
+  const e=!!j; j=j||{fecha:hoy(),cantidad:"",obra:pre.garantia?"":(obrasActivas()[0]?.id||""),...pre};
+  const optsGar=sel=>`<option value="">Elegí la obra…</option><optgroup label="En curso">${sortObras(S.obras).filter(o=>!o.id.startsWith("_")&&o.estado!=="Terminada").map(o=>`<option value="${esc(o.id)}" ${sel===o.id?"selected":""}>${esc(o.nombre)}</option>`).join("")}</optgroup><optgroup label="Terminadas">${sortObras(S.obras).filter(o=>!o.id.startsWith("_")&&o.estado==="Terminada").map(o=>`<option value="${esc(o.id)}" ${sel===o.id?"selected":""}>${esc(o.nombre)}</option>`).join("")}</optgroup><option value="_garantia" ${sel==="_garantia"?"selected":""}>➕ Otra obra (no está en la lista)</option>`;
+  openSheet(`<form id="fj" style="display:flex;flex-direction:column;gap:12px">${sheetHead(e?"Editar jornales":j.garantia?"🛡️ Jornales de garantía":"Cargar jornales")}
     <div class="two"><label class="f">Fecha<input type="date" id="j_fecha" value="${esc(j.fecha)}" required></label>
     <label class="f">Cantidad de jornales<input id="j_cant" inputmode="decimal" value="${esc(j.cantidad)}" required placeholder="0"></label></div>
-    <label class="f">Obra<select id="j_obra">${obraOpts(j.obra,false)}</select></label>
+    <label class="row" style="gap:8px;align-items:center;cursor:pointer"><input type="checkbox" id="j_gar" ${j.garantia?"checked":""} style="width:20px;height:20px"> <span>🛡️ <b>Garantía</b> <span class="note">— arreglo de un trabajo ya hecho</span></span></label>
+    <label class="f">Obra<select id="j_obra"></select></label>
+    <label class="f" id="w_otra" style="display:none">¿Qué obra es?<input id="j_otra" value="${esc(j.obraTexto||"")}" placeholder="Nombre del cliente u obra"></label>
     <label class="f">Nota<input id="j_nota" value="${esc(j.nota||"")}" placeholder="Opcional"></label>
     ${isEnc()?"":`<p class="note" style="margin:0">Costo: ${fmt(j.costoUnit||S.cfg.costoJornal)} por jornal.</p>`}
     ${footBtns(e)}</form>`,sh=>{
     wireCommon(sh,"jornales",j.id);
+    const upd=()=>{const g=$("#j_gar").checked,cur=$("#j_obra").value||j.obra;$("#j_obra").innerHTML=g?optsGar(cur):obraOpts(cur==="_garantia"?"":cur,false);$("#w_otra").style.display=g&&$("#j_obra").value==="_garantia"?"":"none"};
+    $("#j_gar").onchange=upd;$("#j_obra").onchange=()=>{$("#w_otra").style.display=$("#j_gar").checked&&$("#j_obra").value==="_garantia"?"":"none"};upd();
     $("#fj").onsubmit=async ev=>{ev.preventDefault();const c=num($("#j_cant").value);if(!c)return toast("Falta la cantidad");
-      if(!$("#j_obra").value)return toast("Primero cargá una obra");
-      if(await save("jornales",j.id,{fecha:$("#j_fecha").value,obra:$("#j_obra").value,cantidad:c,nota:$("#j_nota").value.trim(),costoUnit:j.costoUnit||S.cfg.costoJornal,creado:j.creado})){closeSheet();toast("Jornales guardados")}};
+      const gar=$("#j_gar").checked,ob=$("#j_obra").value;
+      if(!ob)return toast(gar?"Elegí la obra de la garantía":"Primero cargá una obra");
+      const otra=gar&&ob==="_garantia"?$("#j_otra").value.trim():"";if(gar&&ob==="_garantia"&&!otra)return toast("Escribí qué obra es");
+      const d={fecha:$("#j_fecha").value,obra:ob,cantidad:c,nota:$("#j_nota").value.trim(),costoUnit:j.costoUnit||S.cfg.costoJornal,creado:j.creado};
+      if(gar){d.garantia=true;if(otra)d.obraTexto=otra}
+      if(await save("jornales",j.id,d)){closeSheet();toast(gar?"Garantía guardada":"Jornales guardados")}};
   });
 }
 
@@ -1804,7 +1817,8 @@ function vLegajo(){
   <section class="card" style="border-color:var(--bad)"><div class="row between"><h3>Egresos por rubro</h3><b class="neg">${fmt(egTot)}</b></div>
     <p class="note" style="margin:2px 0 4px">Tocá un rubro para ver cada gasto.</p>
     ${rubros.map(([k,L])=>`<details class="grpd"><summary><span>${esc(k)} <span class="note">(${L.length})</span></span><b>${fmt(tot(L))}</b></summary><div class="list">${L.map(linea).join("")}</div></details>`).join("")}
-    <details class="grpd"><summary><span>Mano de obra <span class="note">(${r.cantJ} jornales)</span></span><b>${fmt(r.costoJ)}</b></summary><p class="note" style="margin:0 0 10px">Sale de lo pagado en Sueldos a esta obra; los días sin sueldo pagado se calculan con jornales × costo del jornal. El detalle por día está en Jornales.</p></details>
+    ${r.cantG?`<details class="grpd"><summary><span>🛡️ Garantías <span class="note">(${r.cantG} jornales)</span></span><b>${fmt(r.costoG)}</b></summary><div class="list">${S.jorn.filter(x=>x.obra===o.id&&x.garantia).sort((a,b)=>b.fecha.localeCompare(a.fecha)).map(x=>`<div class="item" style="cursor:default"><span class="t">${fdate(x.fecha)} · ${+x.cantidad} jornal${+x.cantidad===1?"":"es"}</span><span class="s">${esc(x.nota||"")}</span><span class="m">${fmt((+x.cantidad||0)*(+x.costoUnit||S.cfg.costoJornal))}</span></div>`).join("")}</div></details>`:""}
+    <details class="grpd"><summary><span>Mano de obra <span class="note">(${r.cantJ-r.cantG} jornales)</span></span><b>${fmt(r.costoJ-r.costoG)}</b></summary><p class="note" style="margin:0 0 10px">Sale de lo pagado en Sueldos a esta obra; los días sin sueldo pagado se calculan con jornales × costo del jornal. El detalle por día está en Jornales.</p></details>
     ${!rubros.length&&!r.costoJ?`<div class="empty">Todavía no hay gastos cargados para esta obra.</div>`:""}</section>
   ${archivosHtml(o.id,LEG_CATS,"Archivos del legajo","en esta obra")}
   ${planH}
