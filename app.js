@@ -129,8 +129,8 @@ function saldoObra(o,r){const ad=adicDe(o);if(!o.contratoUsd&&!ad.usd&&!ad.ars)r
 const aUsd=n=>{const b=num(S.cfg.cotizacion);return b?"≈ "+fmtU(Math.round(n/b)):""};
 
 /* ---------- navegación ---------- */
-const VERSION="02/12 12:55";
-const VIEWS=["tarjetas","usd","fede","portada","inicio","cierre","empresa","sueldos","legajo","clientes","cliente","proveedores","proveedor","caja","jornales","bitacora","obras","presupuestos","buscar","encargados","proyeccion","agenda","sec-inicio","sec-dinero","sec-obras","sec-personal","sec-empresa","sec-admin","ms","msd","general","pronto","stock","posibles","posible"];
+const VERSION="02/12 17:59";
+const VIEWS=["tarjetas","usd","fede","portada","inicio","cierre","empresa","sueldos","legajo","clientes","cliente","proveedores","proveedor","caja","jornales","bitacora","obras","presupuestos","buscar","encargados","proyeccion","agenda","sec-inicio","sec-dinero","sec-obras","sec-personal","sec-empresa","sec-admin","ms","msd","general","pronto","stock","posibles","posible","fijos"];
 const VIEWS_ENC=["portada","inicio","caja","cierre","jornales","bitacora","agenda","stock"];
 const isEnc=()=>S.rol==="encargado";
 const puedePos=()=>!isEnc()||!!(S.perfil&&S.perfil.ver_posibles);
@@ -161,7 +161,7 @@ function render(){
   else if(S.stale) top=`<div class="banner">Todavía no se pudo traer la información. Revisá la conexión; lo que ves puede estar desactualizado.</div>`;
   const sc=!enc&&!v.startsWith("sec-")?seccionDe(v):null;
   if(sc)top+=`<button class="btn sm" data-secback="${sc}" style="margin-bottom:6px;width:auto;align-self:flex-start;justify-self:start">‹ ${esc(SECC[sc][1])}</button>`;
-  el.innerHTML = top + ({tarjetas:vTarjetas,usd:vUsd,fede:vFede,cierre:vCierre,portada:vPortada,inicio:enc?vInicioEnc:vInicio,caja:vCaja,jornales:vJornales,bitacora:vBitacora,obras:vObras,presupuestos:vPresupuestos,buscar:vBuscar,"sec-inicio":()=>vSeccion("inicio"),"sec-dinero":()=>vSeccion("dinero"),"sec-obras":()=>vSeccion("obras"),"sec-personal":()=>vSeccion("personal"),"sec-empresa":()=>vSeccion("empresa"),"sec-admin":()=>vSeccion("admin"),ms:vMS,msd:vMSD,general:vGeneral,pronto:vPronto,stock:vStock,encargados:vEncargados,proyeccion:vProyeccion,agenda:vAgenda,empresa:vEmpresa,sueldos:vSueldos,legajo:vLegajo,posibles:vPosibles,posible:vPosible,clientes:vClientes,cliente:vCliente,proveedores:vProveedores,proveedor:vProveedor}[v])();
+  el.innerHTML = top + ({tarjetas:vTarjetas,fijos:vFijos,usd:vUsd,fede:vFede,cierre:vCierre,portada:vPortada,inicio:enc?vInicioEnc:vInicio,caja:vCaja,jornales:vJornales,bitacora:vBitacora,obras:vObras,presupuestos:vPresupuestos,buscar:vBuscar,"sec-inicio":()=>vSeccion("inicio"),"sec-dinero":()=>vSeccion("dinero"),"sec-obras":()=>vSeccion("obras"),"sec-personal":()=>vSeccion("personal"),"sec-empresa":()=>vSeccion("empresa"),"sec-admin":()=>vSeccion("admin"),ms:vMS,msd:vMSD,general:vGeneral,pronto:vPronto,stock:vStock,encargados:vEncargados,proyeccion:vProyeccion,agenda:vAgenda,empresa:vEmpresa,sueldos:vSueldos,legajo:vLegajo,posibles:vPosibles,posible:vPosible,clientes:vClientes,cliente:vCliente,proveedores:vProveedores,proveedor:vProveedor}[v])();
   bindView(v);
   $("main").scrollTop = render.lastV===v? $("main").scrollTop : 0; render.lastV=v;
 }
@@ -417,8 +417,12 @@ function rubroDe(m){const c=m.categoria||"";
   if(/gastos de empleados|empleados \(general\)/i.test(c)){const t=typeof tipoGastoEmp==="function"?tipoGastoEmp(m):null;return t==="vivienda"?"Vivienda de empleados":t==="otros"?"Gastos de empleados (otros)":"Comida de empleados"}
   for(const [n,re] of RUBROS)if(re.test(c))return n;if(/vi[aá]tic|peaje/i.test(m.detalle||""))return "Viáticos y peajes";
   if(/^pagos$/i.test(c))return "Pagos a terceros (máquinas, subcontratos)";if(/tarjeta/i.test(c))return "Tarjeta de crédito";if(/a cobrar/i.test(c))return "A cobrar";return "Varios"}
-function movsDeVeh(v){const n=(v.nombre||"").toLowerCase().split(/\s+/)[0];
-  return S.movs.filter(m=>m.tipo==="egreso"&&(m.vehiculo===v.id||(!m.vehiculo&&n.length>2&&(m.detalle||"").toLowerCase().includes(n))))}
+/* a qué vehículo va un gasto: el elegido, o el que nombra el detalle; si hay dos con el mismo nombre (dos Amarok) va el del responsable de la caja */
+function vehDeMov(m){if(m.vehiculo)return m.vehiculo;const det=(m.detalle||"").toLowerCase();if(!det)return null;const V=vehs();
+  const full=V.filter(v=>(v.nombre||"").length>2&&det.includes(v.nombre.toLowerCase()));if(full.length===1)return full[0].id;
+  const pri=v=>(v.nombre||"").toLowerCase().split(/\s+/)[0];const C=V.filter(v=>pri(v).length>2&&det.includes(pri(v)));
+  if(C.length===1)return C[0].id;if(C.length>1){const r=C.find(v=>(v.responsable||"").toLowerCase()===(m.caja||"").toLowerCase());return r?r.id:null}return null}
+function movsDeVeh(v){return S.movs.filter(m=>m.tipo==="egreso"&&vehDeMov(m)===v.id)}
 function vEmpresa(){
   const tab=S.filt.emp||"resumen";
   const tabs=[["resumen","Resumen"],["jornal","Costo del jornal"],["gastos","Gastos de empresa"],["inv",`Herramientas (${herrs().length})`],["veh",`Vehículos (${vehs().length})`]];
@@ -893,6 +897,7 @@ function bindView(v){
   if(v==="tarjetas")bindTarjetas(V);
   if(v==="encargados")bindEncargados(V);
   if(v==="proyeccion")bindProyeccion(V);
+  if(v==="fijos")bindFijos(V);
   if(v==="agenda")bindAgenda(V);
   if(v.startsWith("sec-"))bindSeccion(V);
   if(v==="ms"||v==="msd")bindMS(V);
@@ -2324,7 +2329,7 @@ const SECC={
   obras:["🏗️","Obras",[["obras","🏗️","Obras","Legajos, contratos y adicionales"],["bitacora","📒","Bitácora","Días trabajados y fotos"],["jornales","👷","Jornales","Personas por obra y día"],["presupuestos","📐","Precios y presupuestos","Lista de precios y calculadora"],["posibles","🌱","Posibles clientes","Contactos, presupuestos y carpetas"],["stock","📦","Stock de materiales","Por obra y galpón"]],[["newobra","🏗️","Obra"]]],
   personal:["👥","Personal",[["sueldos","🧾","Sueldos","Planillas y pagos"],["jornales","👷","Jornales","Personas por obra y día"],["encargados","🦺","Encargados","Accesos y obras a cargo"],["sueldos|emp","🪪","Empleados","Fichas, jornal y sueldo fijo"]],[["newenc","🦺","Encargado"]]],
   empresa:["🏢","Empresa",[["empresa","🏢","Gastos, herramientas y vehículos","Galpón y gastos generales"],["clientes","🤝","Clientes","Fichas y legajos"],["proveedores","🚚","Proveedores","Contactos y compras"]],[["newcli","🤝","Cliente"],["newprov","🚚","Proveedor"],["newherr","🛠️","Herramienta"]]],
-  admin:["⚙️","Administración",[["@users","👥","Usuarios y contraseñas","Crear, cambiar y compartir accesos"],["@cfg","⚙️","Ajustes","Precios, jornal y saldos"],["@pack","📥","Importar datos","Archivos .json"],["@backup","💾","Copia de seguridad","Descargar todo"],["@link","🔗","Link de la app","Compartir por WhatsApp o copiar"]]]};
+  admin:["⚙️","Administración",[["fijos","📌","Gastos fijos","Alquiler, seguros, impuestos y más"],["@users","👥","Usuarios y contraseñas","Crear, cambiar y compartir accesos"],["@cfg","⚙️","Ajustes","Precios, jornal y saldos"],["@pack","📥","Importar datos","Archivos .json"],["@backup","💾","Copia de seguridad","Descargar todo"],["@link","🔗","Link de la app","Compartir por WhatsApp o copiar"]]]};
 function seccionDe(v){if(v==="portada"||v==="agenda")return null;for(const [k,[, ,L]] of Object.entries(SECC))if(L.some(x=>x[0].split("|")[0]===v))return k;return null}
 function vSeccion(k){const [ic,t,L,N]=SECC[k];
   return `<h2>${ic} ${esc(t)}</h2>
@@ -2958,9 +2963,9 @@ function openNuevoEnc(op={}){
 
 
 /* ---------- proyección de pagos (solo administración) ---------- */
-const RUB_PROY_E=["Sueldos","Tarjeta de crédito","Materiales","Mano de obra / subcontrato","Viáticos y combustible","Alquiler y servicios","Impuestos","Seguros","Profesionales","Préstamos y cuotas","Otros"];
+const RUB_PROY_E=["Sueldos","Tarjeta de crédito","Materiales","Mano de obra / subcontrato","Viáticos y combustible","Alquiler y servicios","Impuestos","Seguros","Obra social y cargas sociales","Planes de pago","Profesionales","Préstamos y cuotas","Otros"];
 const RUB_PROY_I=["Anticipo","Certificado","Pago de cliente","Préstamo / aporte","Otros"];
-const FREC=[["una","Una sola vez"],["semanal","Todas las semanas"],["quincenal","Cada 15 días"],["mensual","Todos los meses"],["cuotas","En cuotas mensuales"]];
+const FREC=[["una","Una sola vez"],["semanal","Todas las semanas"],["quincenal","Cada 15 días"],["mensual","Todos los meses"],["cuotas","En cuotas mensuales"],["anual","Una vez por año"]];
 const proy=()=>({items:[],cot:0,autoSueldos:false,autoTarjeta:false,tarjDia:10,saldoIni:{},...(S.proy||{})});
 async function guardarProy(P){await db.doc("config/proyeccion").set(P);S.proy=P}
 const iso=d=>d.getFullYear()+"-"+String(d.getMonth()+1).padStart(2,"0")+"-"+String(d.getDate()).padStart(2,"0");
@@ -2974,7 +2979,7 @@ function ocurrencias(it,a,b){const out=[];if(!it.fecha)return out;const fin=it.h
   if(it.frec==="una"||!it.frec)push(it.fecha);
   else if(it.frec==="semanal"||it.frec==="quincenal"){const st=it.frec==="semanal"?7:14;for(let f=it.fecha;f<=fin;f=addDias(f,st))push(f)}
   else{const dia=+it.fecha.slice(8);let ym=it.fecha.slice(0,7),k=0;const n=it.frec==="cuotas"?Math.max(1,+it.cuotas||1):9999;
-    while(k<n){const f=mismoDia(ym,dia);if(f>fin)break;push(f);ym=sigMes(ym);k++}}
+    const paso=it.frec==="anual"?12:1;while(k<n){const f=mismoDia(ym,dia);if(f>fin)break;push(f);ym=sigMes(ym,paso);k++}}
   return out}
 function valorProy(it,P){return it.moneda==="USD"?(+it.monto||0)*(+P.cot||0):(+it.monto||0)}
 function sueldosEstimados(){const L=[...(S.liqs||[])].filter(l=>l.filas&&l.filas.length).sort((a,b)=>(b.desde||"").localeCompare(a.desde||"")).slice(0,4);
@@ -3130,7 +3135,7 @@ function openItemProy(it,pre={}){const e=!!it;it=it||{tipo:"egreso",obra:pre.obr
     $("#pi_tipo").onchange=upd;$("#pi_frec").onchange=upd;upd();
     if(e)$("#pi_del").onclick=async ev=>{const b=ev.target;if(!b.dataset.sure){b.dataset.sure=1;b.textContent="Tocá de nuevo para borrar";return}const P=proy();P.items=P.items.filter(x=>x.id!==it.id);try{await guardarProy(P);closeSheet();toast("Borrado");render()}catch(err){toast(errMsg(err))}};
     $("#fpi").onsubmit=async ev=>{ev.preventDefault();const monto=num($("#pi_monto").value);if(!monto)return toast("Falta el monto");
-      const d={id:it.id||("p"+Date.now()),tipo:$("#pi_tipo").value,obra:$("#pi_obra").value,concepto:$("#pi_con").value.trim(),rubro:$("#pi_rub").value,moneda:$("#pi_mon").value,monto,frec:$("#pi_frec").value,cuotas:num($("#pi_cuo").value)||0,fecha:$("#pi_fecha").value,hasta:$("#pi_hasta").value,nota:$("#pi_nota").value.trim(),pagos:it.pagos||{},creado:it.creado||Date.now()};
+      const d={...(e?it:{}),id:it.id||("p"+Date.now()),tipo:$("#pi_tipo").value,obra:$("#pi_obra").value,concepto:$("#pi_con").value.trim(),rubro:$("#pi_rub").value,moneda:$("#pi_mon").value,monto,frec:$("#pi_frec").value,cuotas:num($("#pi_cuo").value)||0,fecha:$("#pi_fecha").value,hasta:$("#pi_hasta").value,nota:$("#pi_nota").value.trim(),pagos:it.pagos||{},creado:it.creado||Date.now()};
       const P=proy();P.items=[...P.items.filter(x=>x.id!==d.id),d];try{await guardarProy(P);closeSheet();toast("Guardado");render()}catch(err){toast(errMsg(err))}};
   })}
 function openAdminProy(){const P=proy(),L=P.items.filter(i=>i.obra==="_admin"&&i.tipo==="egreso").sort((a,b)=>(a.concepto||"").localeCompare(b.concepto||""));
@@ -3144,6 +3149,78 @@ function openAdminProy(){const P=proy(),L=P.items.filter(i=>i.obra==="_admin"&&i
     sh.querySelector("[data-close]").onclick=closeSheet;
     sh.querySelectorAll("[data-pai]").forEach(b=>b.onclick=()=>openItemProy(P.items.find(i=>i.id===b.dataset.pai)));
     $("#pai_new").onclick=()=>openItemProy(null,{tipo:"egreso",obra:"_admin",frec:"mensual"})})}
+/* ---------- Gastos fijos: los administrativos de la proyección, por mes, con pago desde una caja ---------- */
+const FIJOS_BASE=[["Alquiler","Alquiler y servicios"],["ARCA","Impuestos"],["Obra social","Obra social y cargas sociales"],["Tarjeta de crédito","Tarjeta de crédito"],["Servicios varios","Alquiler y servicios"],["Rentas","Impuestos"],["Planes de pago","Planes de pago"],["Contadora","Profesionales"],
+  ["Seguro Amarok Federico","Seguros","veh-amarok"],["Seguro Amarok Numa","Seguros","veh-amarok-numa"],["Seguro Hilux","Seguros","veh-hilux"]];
+const CAT_FIJO={"Alquiler y servicios":"Alquiler oficina","Impuestos":"Gastos de empresa","Seguros":"Mantenimiento vehículos","Profesionales":"Gastos de oficina","Tarjeta de crédito":"Tarjeta de crédito","Obra social y cargas sociales":"Gastos de empresa","Planes de pago":"Gastos de empresa"};
+const esFijo=i=>i&&i.tipo==="egreso"&&(i.obra==="_admin"||!i.obra);
+/* camionetas: dos Amarok (Federico y Numa) y la Hilux de la empresa */
+async function ajustarVehiculos(){const V=S.inv||[],g=id=>V.find(i=>i.id===id);let n=0;const lim=({id,...r})=>r;
+  const a=g("veh-amarok");if(a&&a.nombre==="Amarok"){await save("inventario","veh-amarok",{...lim(a),nombre:"Amarok Federico",responsable:a.responsable||"Federico"});n++}
+  if(a&&!g("veh-amarok-numa")){await save("inventario","veh-amarok-numa",{clase:"vehiculo",nombre:"Amarok Numa",marca:"VW Amarok",patente:"",responsable:"Numa",ubic:"galpon",estado:"Bueno",cantidad:1,valor:0,notas:""});n++}
+  const h=g("veh-hilux");if(h&&!h.responsable){await save("inventario","veh-hilux",{...lim(h),responsable:"Empresa"});n++}
+  return n}
+async function sembrarFijos(){let veh=0;try{veh=await ajustarVehiculos()}catch(e){}const P=proy();if(P.fijosBase)return veh>0;const tiene=n=>P.items.some(i=>esFijo(i)&&(i.concepto||"").trim().toLowerCase()===n.toLowerCase());
+  const ym=hoy().slice(0,7);let k=0;
+  for(const [c,r,v] of FIJOS_BASE)if(!tiene(c))P.items.push({id:"f"+Date.now()+(k++),tipo:"egreso",obra:"_admin",concepto:c,rubro:r,moneda:"ARS",monto:0,frec:"mensual",cuotas:0,fecha:ym+"-10",hasta:"",nota:"",pagos:{},creado:Date.now(),...(v?{vehiculo:v}:{})});
+  P.fijosBase=true;await guardarProy(P);return true}
+function lineasFijos(ym){const a=ym+"-01",b=mismoDia(ym,31),P=proy(),out=[];
+  for(const it of P.items.filter(i=>esFijo(i)&&+i.monto>0))for(const f of ocurrencias(it,a,b)){const pg=(it.pagos||{})[f];const n=it.frec==="cuotas"?ocurrencias(it,it.fecha,f).length:0;
+    out.push({it,f,monto:+it.monto||0,usd:it.moneda==="USD",pago:pg?(typeof pg==="object"?pg:{}):null,cuota:n?`Cuota ${n} de ${it.cuotas}`:""})}
+  return out.sort((x,y)=>(!!x.pago)-(!!y.pago)||x.f.localeCompare(y.f)||(x.it.concepto||"").localeCompare(y.it.concepto||""))}
+function vFijos(){
+  if(!isAdmin())return `<div class="empty">Solo administración.</div>`;
+  const ym=S.filt.fmes||hoy().slice(0,7),[y,m]=ym.split("-").map(Number),P=proy(),L=lineasFijos(ym);
+  const pes=l=>l.usd?l.monto*(+P.cot||+(S.cfg||{}).cotizacion||0):l.monto;
+  const tot=L.reduce((a,l)=>a+pes(l),0),fal=L.filter(l=>!l.pago).reduce((a,l)=>a+pes(l),0);
+  const sinMonto=P.items.filter(esFijo).filter(i=>!(+i.monto));
+  const fila=l=>{const vence=+l.f.slice(8),venc=!l.pago&&l.f<hoy();
+    return `<button class="item" data-fj="${esc(l.it.id)}|${l.f}"><span class="t">${esc(l.it.concepto||"")}</span>
+      <span class="s">${l.cuota?esc(l.cuota)+" · ":""}${venc?`<b style="color:var(--bad,#c00)">Venció el ${vence}</b>`:"Vence el "+vence}${l.pago?` · <span style="color:var(--good,#1a7f37)">✓ Pagado${l.pago.fecha?" "+fdate(l.pago.fecha):""}${l.pago.caja?" · caja "+esc(l.pago.caja):" · por fuera de las cajas"}</span>`:""}</span>
+      <span class="m">${l.usd?fmtU(l.monto):fmt(l.monto)}</span></button>`};
+  return `<div class="row between" style="gap:8px;flex-wrap:wrap"><h2 style="margin:0">📌 Gastos fijos</h2>
+    <div class="row" style="gap:6px"><button class="btn sm" data-fmes="-1">‹</button><b style="min-width:120px;text-align:center">${MESES[m-1][0].toUpperCase()+MESES[m-1].slice(1)} ${y}</b><button class="btn sm" data-fmes="1">›</button></div></div>
+  <div class="grid2" style="display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px;margin:12px 0">
+    <div class="card stat" style="margin:0"><div class="lbl">Total del mes</div><div class="num">${fmt(Math.round(tot))}</div></div>
+    <div class="card stat" style="margin:0"><div class="lbl">Falta pagar</div><div class="num" style="${fal?"color:var(--bad,#c00)":""}">${fmt(Math.round(fal))}</div></div></div>
+  ${sinMonto.length?`<div class="banner">Hay ${sinMonto.length} gasto${sinMonto.length>1?"s":""} sin monto: tocalos para cargarle monto y día de vencimiento.</div>`:""}
+  <div class="list">${L.map(fila).join("")||`<div class="empty">No hay gastos fijos este mes.</div>`}</div>
+  ${sinMonto.length?`<h3 style="margin:14px 0 6px">Para completar</h3><div class="list">${sinMonto.map(i=>`<button class="item" data-fje="${esc(i.id)}"><span class="t">${esc(i.concepto)}</span><span class="s">${esc(i.rubro||"")} · falta monto y vencimiento</span><span class="m">—</span></button>`).join("")}</div>`:""}
+  <div class="row" style="gap:8px;margin-top:14px;flex-wrap:wrap"><button class="btn pri" id="fj_new">+ Agregar gasto fijo</button><a href="#proyeccion" class="btn">Ver en la proyección</a></div>
+  <p class="note">Son los mismos gastos administrativos de la Proyección de pagos: lo que cargás acá aparece allá en la semana que vence. Al marcar un gasto como pagado con una caja, se carga el egreso en esa caja.</p>`}
+function bindFijos(V){
+  sembrarFijos().then(n=>{if(n)render()}).catch(()=>{});
+  V.querySelectorAll("[data-fmes]").forEach(b=>b.onclick=()=>{S.filt.fmes=sigMes(S.filt.fmes||hoy().slice(0,7),+b.dataset.fmes);render()});
+  V.querySelectorAll("[data-fje]").forEach(b=>b.onclick=()=>openItemProy(proy().items.find(i=>i.id===b.dataset.fje)));
+  V.querySelectorAll("[data-fj]").forEach(b=>b.onclick=()=>{const [id,f]=b.dataset.fj.split("|");const it=proy().items.find(i=>i.id===id);if(it)openPagoFijo(it,f)});
+  const n=$("#fj_new");if(n)n.onclick=()=>openItemProy(null,{tipo:"egreso",obra:"_admin",frec:"mensual",fecha:(S.filt.fmes||hoy().slice(0,7))+"-10"})}
+function openPagoFijo(it,f){const P=proy(),pg=(it.pagos||{})[f],usd=it.moneda==="USD",cot=+P.cot||+(S.cfg||{}).cotizacion||0;
+  const pago=pg&&typeof pg==="object"?pg:null;
+  openSheet(`<form id="fpf" style="display:flex;flex-direction:column;gap:12px">${sheetHead(it.concepto||"Gasto fijo")}
+    <p class="note" style="margin:0">${esc(it.rubro||"")} · vence el ${fdate(f)} · ${usd?fmtU(it.monto):fmt(it.monto)}</p>
+    ${pg?`<div class="banner">✓ Pagado${pago&&pago.fecha?" el "+fdate(pago.fecha):""}${pago&&pago.caja?" desde la caja "+esc(pago.caja)+" ("+fmt(pago.monto)+")":" por fuera de las cajas"}.</div>
+      <button type="button" class="btn danger" id="pf_undo">Desmarcar pago${pago&&pago.movId?" y borrar el egreso de la caja":""}</button>`
+    :`<div class="two"><label class="f">Monto pagado${usd?" (US$)":""}<input id="pf_monto" inputmode="decimal" value="${it.monto?esc(String(it.monto)):""}" required></label>
+      ${usd?`<label class="f">Cotización<input id="pf_cot" inputmode="decimal" value="${cot||""}"></label>`:""}
+      <label class="f">Fecha de pago<input type="date" id="pf_fecha" value="${hoy()}"></label>
+      <label class="f">¿Con qué caja?<select id="pf_caja">${CAJAS.map(c=>`<option ${c==="Numa"?"selected":""}>${esc(c)}</option>`).join("")}<option value="">Por fuera de las cajas</option></select></label></div>
+      <button class="btn pri" type="submit">Marcar como pagado</button>`}
+    <button type="button" class="btn" id="pf_edit">Editar gasto (monto, vencimiento, cuotas)</button></form>`,sh=>{
+    sh.querySelector("[data-close]").onclick=closeSheet;
+    $("#pf_edit").onclick=()=>openItemProy(it);
+    const guardar=async fn=>{const P2=proy(),x=P2.items.find(i=>i.id===it.id);if(!x)return;x.pagos={...(x.pagos||{})};fn(x.pagos);await guardarProy(P2)};
+    if(pg)$("#pf_undo").onclick=async ev=>{const b=ev.target;if(!b.dataset.sure){b.dataset.sure=1;b.textContent="Tocá de nuevo para confirmar";return}
+      busy("Desmarcando…");try{if(pago&&pago.movId)await db.collection("movimientos").doc(pago.movId).delete();await guardar(p=>{delete p[f]});busyEnd(true,"Listo");closeSheet();render()}catch(e){busyEnd(false);toast(errMsg(e))}};
+    else $("#fpf").onsubmit=async ev=>{ev.preventDefault();const mo=num($("#pf_monto").value);if(!mo)return toast("Falta el monto");
+      const caja=$("#pf_caja").value,fecha=$("#pf_fecha").value||hoy();let movId=null,pesos=mo;
+      busy("Guardando…");
+      try{if(caja){const d={fecha,tipo:"egreso",caja,obra:"_empresa",categoria:CAT_FIJO[it.rubro]||"Gastos de empresa",detalle:`${it.concepto} (gasto fijo, vence ${fdate(f)})`,gastoFijo:it.id+"|"+f};
+          if(usd){const c=num($("#pf_cot").value);if(!c){busyHide();return toast("Falta la cotización")}d.moneda="USD";d.usd=mo;d.cotizacion=c;pesos=Math.round(mo*c)}
+          d.monto=pesos;if(it.vehiculo)d.vehiculo=it.vehiculo;
+          const r=await save("movimientos",null,d);if(!r){busyHide();return}movId=typeof r==="string"?r:null}
+        await guardar(p=>{p[f]={fecha,caja,monto:pesos,movId}});busyEnd(true,caja?"Pagado desde "+caja:"Marcado como pagado");closeSheet();render()}
+      catch(e){busyEnd(false);toast(errMsg(e))}};
+  })}
 function openCfgProy(){const P=proy();
   openSheet(`<form id="fpc" style="display:flex;flex-direction:column;gap:12px">${sheetHead("Ajustes de la proyección")}
     <label class="f">Cotización para proyectar los montos en dólares<input id="pc_cot" inputmode="numeric" value="${P.cot?esc(String(P.cot)):""}" placeholder="Ej: 1625"></label>
