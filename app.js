@@ -129,7 +129,7 @@ function saldoObra(o,r){const ad=adicDe(o);if(!o.contratoUsd&&!ad.usd&&!ad.ars)r
 const aUsd=n=>{const b=num(S.cfg.cotizacion);return b?"≈ "+fmtU(Math.round(n/b)):""};
 
 /* ---------- navegación ---------- */
-const VERSION="02/12 12:15";
+const VERSION="02/12 12:25";
 const VIEWS=["tarjetas","usd","fede","portada","inicio","cierre","empresa","sueldos","legajo","clientes","cliente","proveedores","proveedor","caja","jornales","bitacora","obras","presupuestos","buscar","encargados","proyeccion","agenda","sec-inicio","sec-dinero","sec-obras","sec-personal","sec-empresa","sec-admin","ms","msd","general","pronto","stock","posibles","posible"];
 const VIEWS_ENC=["portada","inicio","caja","cierre","jornales","bitacora","agenda","stock"];
 const isEnc=()=>S.rol==="encargado";
@@ -2509,12 +2509,13 @@ function vPresupuestos(){
 function vLista(){const L=lista(),f=S.filt;const rub=[...new Set([...RUBROS_P,...L.map(i=>i.rubro).filter(Boolean)])];
   return `<div class="row" style="gap:8px;align-items:flex-end">
     <label class="f" style="flex:2;min-width:180px">Buscar<input id="li_q" type="search" value="${esc(f.liq||"")}" placeholder="Ej: panel 10, cemento, malla"></label>
-    <label class="f" style="flex:1;min-width:140px">Rubro<select id="li_r"><option value="">Todos</option>${rub.map(r=>`<option ${f.lir===r?"selected":""}>${esc(r)}</option>`).join("")}</select></label></div>
+    <label class="f" style="flex:1;min-width:140px">Rubro<select id="li_r"><option value="">Todos</option>${rub.map(r=>`<option ${f.lir===r?"selected":""}>${esc(r)}</option>`).join("")}</select></label>
+    <label class="f" style="flex:1;min-width:140px">Proveedor<select id="li_pv"><option value="">Todos</option>${[...new Set(L.map(i=>i.proveedor).filter(Boolean))].sort((a,b)=>a.localeCompare(b)).map(r=>`<option ${f.lip===r?"selected":""}>${esc(r)}</option>`).join("")}</select></label></div>
   ${isAdmin()?`<div class="row"><button class="btn sm pri" id="li_new">+ Producto</button><button class="btn sm" id="li_paste">Pegar lista de un proveedor</button><button class="btn sm" id="li_csv">Descargar lista</button></div>`:""}
   <p class="note" style="margin:0">Los precios en dólares se pasan a pesos con el blue de hoy (${fmt(S.cfg.cotizacion||0)}). Tocá un producto para editarlo.</p>
   <div class="list" id="li_list">${listaItemsHtml()}</div>`}
 function listaFiltrada(){const f=S.filt,q=(f.liq||"").toLowerCase().normalize("NFD").replace(/[̀-ͯ]/g,"").split(/\s+/).filter(Boolean);
-  return lista().filter(i=>(!f.lir||i.rubro===f.lir)&&q.every(w=>((i.codigo||"")+" "+(i.nombre||"")+" "+(i.proveedor||"")+" "+(i.rubro||"")).toLowerCase().normalize("NFD").replace(/[̀-ͯ]/g,"").includes(w)))
+  return lista().filter(i=>(!f.lir||i.rubro===f.lir)&&(!f.lip||i.proveedor===f.lip)&&q.every(w=>((i.codigo||"")+" "+(i.nombre||"")+" "+(i.proveedor||"")+" "+(i.rubro||"")).toLowerCase().normalize("NFD").replace(/[̀-ͯ]/g,"").includes(w)))
     .sort((a,b)=>(a.rubro||"").localeCompare(b.rubro||"")||(a.nombre||"").localeCompare(b.nombre||"",undefined,{numeric:true}))}
 function listaItemsHtml(){const L=listaFiltrada();
   return L.map(i=>`<button class="item" data-prod="${esc(i.id)}"><span class="t">${i.codigo?`<span class="note">${esc(i.codigo)}</span> `:""}${esc(i.nombre)}</span>
@@ -2605,6 +2606,7 @@ function bindPrecios(V){
   V.querySelectorAll("[data-ptab]").forEach(b=>b.onclick=()=>{S.filt.ptab=b.dataset.ptab;render()});
   const q=V.querySelector("#li_q");if(q)q.oninput=()=>{S.filt.liq=q.value;$("#li_list").innerHTML=listaItemsHtml();bindProd(V)};
   const r=V.querySelector("#li_r");if(r)r.onchange=()=>{S.filt.lir=r.value;$("#li_list").innerHTML=listaItemsHtml();bindProd(V)};
+  const pv=V.querySelector("#li_pv");if(pv)pv.onchange=()=>{S.filt.lip=pv.value;$("#li_list").innerHTML=listaItemsHtml();bindProd(V)};
   bindProd(V);
   const n=V.querySelector("#li_new");if(n)n.onclick=()=>openProd();
   const pg=V.querySelector("#li_paste");if(pg)pg.onclick=()=>openPegar();
