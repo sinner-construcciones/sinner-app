@@ -2537,16 +2537,23 @@ function openPegar(){openSheet(`<div style="display:flex;flex-direction:column;g
     <p class="note" style="margin:0">Copiá las filas desde Excel o el PDF del proveedor y pegalas acá. Una fila por producto, columnas en este orden (separadas por tabulación o “;”): <b>Código · Nombre · Unidad · Precio</b>. Si un producto ya existe (mismo código o nombre), se actualiza el precio.</p>
     <div class="two"><label class="f">Proveedor<input id="pg_p"></label><label class="f">Rubro<select id="pg_r">${RUBROS_P.map(r=>`<option>${esc(r)}</option>`).join("")}</select></label>
     <label class="f">Moneda<select id="pg_m"><option value="ARS">Pesos</option><option value="USD">Dólares</option></select></label></div>
+    <div class="row" style="gap:8px;align-items:center"><button type="button" class="btn" id="pg_file">📎 Subir archivo (.csv o .txt)</button><span class="note" id="pg_fn"></span></div>
+    <p class="note" style="margin:0">El archivo puede traer 3 columnas más: <b>Rubro · Moneda · Proveedor</b>. Si las trae, se usan esas y no las de arriba (así cargás todos los rubros de una vez).</p>
     <textarea id="pg_t" rows="8" placeholder="PCE 10;Panel EPS 10 cm;m²;13,17"></textarea>
     <div id="pg_prev" class="note"></div><button class="btn pri" id="pg_ok">Cargar</button></div>`,sh=>{
     sh.querySelector("[data-close]").onclick=closeSheet;
     const parse=()=>$("#pg_t").value.split(/\r?\n/).map(l=>l.split(/\t|;/).map(x=>x.trim())).filter(c=>c.length>=2&&c.some(Boolean)).map(c=>{
-      let [cod,nom,uni,pr]=c;if(c.length===2){nom=c[0];pr=c[1];cod="";uni="u"}if(c.length===3){nom=c[0];uni=c[1];pr=c[2];cod=""}
-      return {codigo:cod||"",nombre:nom||cod,unidad:uni||"u",precio:num(String(pr||"").replace(/[^\d.,-]/g,""))}}).filter(x=>x.nombre);
-    $("#pg_t").oninput=()=>{const r=parse();$("#pg_prev").textContent=r.length?`${r.length} productos detectados. Ej: ${r[0].nombre} – ${r[0].precio}`:""};
+      let [cod,nom,uni,pr,rb,mo,pv]=c;if(c.length===2){nom=c[0];pr=c[1];cod="";uni="u"}if(c.length===3){nom=c[0];uni=c[1];pr=c[2];cod=""}
+      const mon=/^(usd|u\$s|us\$|d[oó]lar)/i.test(mo||"")?"USD":/^(ars|\$|peso)/i.test(mo||"")?"ARS":"";
+      return {codigo:cod||"",nombre:nom||cod,unidad:uni||"u",precio:num(String(pr||"").replace(/[^\d.,-]/g,"")),rubro:(rb||"").trim(),moneda:mon,proveedor:(pv||"").trim()}}).filter(x=>x.nombre&&!/^(c[oó]digo|nombre)$/i.test(x.codigo||x.nombre));
+    const prev=()=>{const r=parse();$("#pg_prev").textContent=r.length?`${r.length} productos detectados. Ej: ${r[0].nombre} – ${r[0].precio}`:""};
+    $("#pg_file").onclick=()=>{const i=document.createElement("input");i.type="file";i.accept=".csv,.txt,text/csv,text/plain";
+      i.onchange=async()=>{const f=i.files[0];if(!f)return;const b=await f.arrayBuffer();let t=new TextDecoder("utf-8").decode(b);if(t.includes("\ufffd"))t=new TextDecoder("windows-1252").decode(b);
+        $("#pg_t").value=t.replace(/^\ufeff/,"");$("#pg_fn").textContent=f.name;prev()};i.click()};
+    $("#pg_t").oninput=prev;
     $("#pg_ok").onclick=async()=>{const r=parse();if(!r.length)return toast("No detecté productos");const L=[...lista()],prov=$("#pg_p").value.trim(),rub=$("#pg_r").value,mon=$("#pg_m").value;let n=0,u=0;
       for(const x of r){const k=L.findIndex(i=>(x.codigo&&i.codigo===x.codigo)||(i.nombre||"").toLowerCase()===x.nombre.toLowerCase());
-        const d={...(k>=0?L[k]:{id:"p"+Date.now().toString(36)+Math.random().toString(36).slice(2,6),rubro:rub}),codigo:x.codigo||(k>=0?L[k].codigo:""),nombre:x.nombre,unidad:x.unidad,precio:x.precio,moneda:mon,proveedor:prov||(k>=0?L[k].proveedor:""),act:hoy().slice(0,7)};
+        const d={...(k>=0?L[k]:{id:"p"+Date.now().toString(36)+Math.random().toString(36).slice(2,6),rubro:rub}),...(x.rubro?{rubro:x.rubro}:{}),codigo:x.codigo||(k>=0?L[k].codigo:""),nombre:x.nombre,unidad:x.unidad,precio:x.precio,moneda:x.moneda||mon,proveedor:x.proveedor||prov||(k>=0?L[k].proveedor:""),act:hoy().slice(0,7)};
         if(k>=0){L[k]=d;u++}else{L.push(d);n++}}
       if(await guardarLista(L)){closeSheet();toast(`Listo: ${n} nuevos, ${u} actualizados`);render()}};
   })}
