@@ -133,12 +133,14 @@ function saldoObra(o,r){const ad=adicDe(o);if(!o.contratoUsd&&!ad.usd&&!ad.ars)r
 const aUsd=n=>{const b=num(S.cfg.cotizacion);return b?"≈ "+fmtU(Math.round(n/b)):""};
 
 /* ---------- navegación ---------- */
-const VERSION="03/12 11:40";
+const VERSION="03/12 12:20";
 const VIEWS=["tarjetas","usd","fede","portada","inicio","cierre","empresa","sueldos","legajo","clientes","cliente","proveedores","proveedor","caja","jornales","bitacora","obras","presupuestos","buscar","encargados","proyeccion","agenda","sec-inicio","sec-dinero","sec-obras","sec-personal","sec-empresa","sec-admin","ms","msd","general","pronto","stock","posibles","posible","fijos"];
 const VIEWS_ENC=["portada","inicio","caja","cierre","jornales","bitacora","agenda","stock"];
 const isEnc=()=>S.rol==="encargado";
 const puedePos=()=>!isEnc()||!!(S.perfil&&S.perfil.ver_posibles);
-function cur(){const h=location.hash.slice(1);const ok=isEnc()?(puedePos()?[...VIEWS_ENC,"posibles","posible"]:VIEWS_ENC):VIEWS;return ok.includes(h)?h:"portada"}
+/* algunos encargados (por ahora Lucas) arman presupuestos: ven los suyos y los de posibles clientes */
+const puedePres=()=>!isEnc()||!!(S.perfil&&S.perfil.ver_presupuestos);
+function cur(){const h=location.hash.slice(1);const ok=isEnc()?[...VIEWS_ENC,...(puedePos()?["posibles","posible"]:[]),...(puedePres()?["presupuestos"]:[])]:VIEWS;return ok.includes(h)?h:"portada"}
 document.querySelectorAll("#tabs button").forEach(b=>b.addEventListener("click",()=>{location.hash=b.dataset.v}));
 addEventListener("hashchange",render);
 $("#blueBtn").addEventListener("click",()=>openCfg());
@@ -395,7 +397,7 @@ function cotCalc(){
 }
 const precioJ=()=>num(S.cfg.precioJornal)||num(S.cfg.costoJornal);
 function ganInterna(jornales,cobrado){const pj=precioJ(),cj=num(S.cfg.costoJornal);
-  if(!jornales)return "";if(cobrado==null)cobrado=jornales*pj;
+  if(!jornales||isEnc())return "";if(cobrado==null)cobrado=jornales*pj;
   return `<div class="card" style="background:var(--soft);margin-top:8px"><b>Solo para la empresa</b> <span class="note">(no sale en lo que se manda al cliente)</span>
     <table><tbody><tr><td>${jornales} jornales × lo que nos cuesta ${fmt(cj)}</td><td>${fmt(jornales*cj)}</td></tr><tr><td>Mano de obra cobrada al cliente</td><td>${fmt(cobrado)}</td></tr></tbody>
     <tfoot><tr><td>Ganancia en jornales</td><td>${fmt(cobrado-jornales*cj)}</td></tr></tfoot></table>
@@ -800,7 +802,8 @@ function vPortada(){
     ["inicio","Mi día","Lo que tenés que cargar hoy y tus últimos gastos."],
     ["caja","Mis gastos","Cargá los gastos de tu caja: materiales, combustible, comida."],
     ["jornales","Jornales","Anotá cuántos jornales se trabajaron por obra cada día."],
-    ["bitacora","Bitácora","Registrá si se trabajó en la obra y, si no, por qué."]
+    ["bitacora","Bitácora","Registrá si se trabajó en la obra y, si no, por qué."],
+    ...(puedePres()?[["presupuestos","Presupuestos","Armá presupuestos con la lista de precios y el cálculo de pared."]]:[])
   ]:[
     ["inicio","Resumen","Saldo de cada caja, lo que entró y salió en el mes y cómo va cada obra."],
     ["caja","Caja","Entradas, salidas y pases entre cajas, con filtro por caja y por mes."],
@@ -1447,6 +1450,7 @@ function openPres(p,extraItems){
     st.notas=[ia.nota,(ia.supuestos||[]).filter(Boolean).length?"Supuestos: "+ia.supuestos.filter(Boolean).join("; "):""].filter(Boolean).join("\n");st.dictado=ia.dictado||""}
   if(extraItems)st.items=[...(st.items||[]),...extraItems];
   if(!st.items.length)st.items=[{d:"",cant:1,unid:"u",precio:""}];
+  if(isEnc()&&!e)sb.rpc("proximo_numero_presupuesto").then(({data})=>{if(+data){st.numero=+data;const h=$("#sheet h2");if(h&&/Nuevo/.test(h.textContent))h.textContent="Nuevo presupuesto N° "+data}}).catch(()=>{});
   const itemsHtml=()=>st.items.map((it,k)=>`<div class="card" style="padding:10px;display:flex;flex-direction:column;gap:8px;background:var(--soft)">
     <label class="f">Ítem ${k+1}<input data-i="${k}" data-k="d" list="dl_mat" autocomplete="off" value="${esc(it.d)}" placeholder="Escribí y elegí de la lista de precios, o poné lo que quieras"></label>
     <div style="display:grid;grid-template-columns:1fr 1fr 1.6fr auto;gap:8px;align-items:end">
@@ -1961,7 +1965,7 @@ function vPosible(){
     <div class="row" style="gap:6px;align-items:center;flex-wrap:wrap"><span class="note" style="margin:0">📅 Próximo contacto</span><input type="date" id="pos_prox" value="${esc(c.prox||"")}" style="width:auto">${c.prox?`<button class="btn sm" id="pos_proxNo">Quitar</button>`:""}<span class="note" style="margin:0">${c.prox?"Queda como pendiente en la Agenda.":""}</span></div>`}
     ${seg.length?`<div class="list">${seg.map(x=>`<div class="item" style="cursor:default;grid-template-columns:minmax(0,1fr) auto;align-items:center"><span><span class="t">${esc(x.t)}</span><br><span class="s">${esc(fdate(x.f))}${x.por?" · "+esc(x.por):""}</span></span>${perd?"":`<button class="btn sm" data-possegdel="${x.i}" aria-label="Borrar anotación">✕</button>`}</div>`).join("")}</div>`:`<div class="empty">Todavía no anotaste ningún contacto.</div>`}
   </section>
-  ${isEnc()?"":`<section class="card" style="display:flex;flex-direction:column;gap:8px"><div class="row between"><h3>Presupuestos armados en la app (${prC.length+prM.length})</h3>${perd?"":`<button class="btn sm" id="pos_pres">+ Presupuesto</button>`}</div>
+  ${!puedePres()?"":`<section class="card" style="display:flex;flex-direction:column;gap:8px"><div class="row between"><h3>Presupuestos armados en la app (${prC.length+prM.length})</h3>${perd?"":`<button class="btn sm" id="pos_pres">+ Presupuesto</button>`}</div>
     ${prC.length||prM.length?`<div class="list">${prC.map(p=>`<button class="item" data-edit-pres="${esc(p.id)}"><span class="t">N° ${esc(p.numero)} · ${esc(p.obra||"")}</span><span class="s">${esc(fdate(p.fecha))} ${presPill(p.estado)}</span><span class="m">${fmt(presTot(p).total)}</span></button>`).join("")}${prM.map(p=>`<button class="item" data-posms="${esc(p.id)}"><span class="t">N° ${esc(String(p.numero||""))} · ${esc(p.trabajo||"")}</span><span class="s">${esc(fdate(p.fecha))} ${pillMS(p.estado)}</span><span class="m">${fmt(calcMS(p).total)}</span></button>`).join("")}</div>`
       :`<div class="empty">Los presupuestos que le armes en la app con su nombre aparecen acá. Los que tengas en PDF subilos a la carpeta.</div>`}
   </section>`}
@@ -2333,7 +2337,7 @@ function pintarHoy(){const el=document.getElementById("hoyBar");if(!el)return;
 /* ---------- menú lateral (☰) ---------- */
 function menuItems(){
   const enc=isEnc();
-  if(enc)return [["General",[["portada","🏠","Inicio"],["inicio","📋","Mi día"],["caja","💵","Gastos y mi caja"],["cierre","🔒","Cierre de caja"],["jornales","👷","Jornales"],["bitacora","📒","Bitácora"],["stock","📦","Stock de materiales"],["agenda","📅","Agenda"],...(puedePos()?[["posibles","🌱","Posibles clientes"]]:[])]]];
+  if(enc)return [["General",[["portada","🏠","Inicio"],["inicio","📋","Mi día"],["caja","💵","Gastos y mi caja"],["cierre","🔒","Cierre de caja"],["jornales","👷","Jornales"],["bitacora","📒","Bitácora"],["stock","📦","Stock de materiales"],["agenda","📅","Agenda"],...(puedePos()?[["posibles","🌱","Posibles clientes"]]:[]),...(puedePres()?[["presupuestos","📐","Presupuestos"]]:[])]]];
   const un=unidadActual();
   if(un==="suelo")return [["",[["ms","🚜","Presupuestos y trabajos"],["posibles","🌱","Posibles clientes"],["msd","👷","Dueños de máquinas"],["agenda","📅","Agenda"],["general","📊","Vista general"],["sec-admin","⚙️","Administración"]]]];
   if(un==="inmo"||un==="mkt")return [["",[["pronto","🕒","En preparación"],["agenda","📅","Agenda"],["general","📊","Vista general"],["sec-admin","⚙️","Administración"]]]];
