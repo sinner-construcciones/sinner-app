@@ -54,8 +54,10 @@ function toast(t){const e=$("#toast");e.textContent=t;e.style.display="block";cl
 /* ---------- cálculos ---------- */
 /* pesos y dólares: movimientos con moneda "USD" mueven dólares; "cambio" saca dólares y mete pesos */
 const esUsd=m=>m.moneda==="USD";
-/* cuentas dentro de la caja (Numa: Mercado Pago, Federico: Banco Nación): el total no cambia al moverla entre cuentas */
-const cuentasDe=c=>((S.cfg.cuentas||DEF_CFG.cuentas)[c]||[]);
+/* cuentas dentro de la caja (Federico: Banco Nación): el total no cambia al moverla entre cuentas.
+   Numa es caja general: efectivo y Mercado Pago juntos en un solo saldo (03/12). Lo ya cargado con "Mercado Pago" queda como dato. */
+const CAJAS_GENERALES=["Numa"];
+const cuentasDe=c=>CAJAS_GENERALES.includes(c)?[]:((S.cfg.cuentas||DEF_CFG.cuentas)[c]||[]);
 function efectoCuentas(m,c){const o={},v=+m.monto||0;const add=(k,x)=>{k=k||"Efectivo";o[k]=(o[k]||0)+x};
   if(m.tipo==="mover"){if(m.caja===c){add(m.cuentaDe,-v);add(m.cuentaA,v)}return o}
   if(esUsd(m)||m.pago==="tarjeta")return o;
@@ -131,7 +133,7 @@ function saldoObra(o,r){const ad=adicDe(o);if(!o.contratoUsd&&!ad.usd&&!ad.ars)r
 const aUsd=n=>{const b=num(S.cfg.cotizacion);return b?"≈ "+fmtU(Math.round(n/b)):""};
 
 /* ---------- navegación ---------- */
-const VERSION="02/12 18:06";
+const VERSION="03/12 11:40";
 const VIEWS=["tarjetas","usd","fede","portada","inicio","cierre","empresa","sueldos","legajo","clientes","cliente","proveedores","proveedor","caja","jornales","bitacora","obras","presupuestos","buscar","encargados","proyeccion","agenda","sec-inicio","sec-dinero","sec-obras","sec-personal","sec-empresa","sec-admin","ms","msd","general","pronto","stock","posibles","posible","fijos"];
 const VIEWS_ENC=["portada","inicio","caja","cierre","jornales","bitacora","agenda","stock"];
 const isEnc=()=>S.rol==="encargado";
