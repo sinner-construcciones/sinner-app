@@ -108,7 +108,7 @@ function manoObraDet(id){
       if(tot&&mio)per.push({nombre:`Sin obra en la planilla, repartido por jornales (${fmtN(mio)} de ${fmtN(tot)})`,monto:sin*mio/tot})}
     if(per.length)out.push({desde:l.desde,hasta:l.hasta,tipo:"real",per,monto:per.reduce((a,x)=>a+x.monto,0)})}
   const est={};for(const x of S.jorn){if(x.obra!==id||enSem(x.fecha||""))continue;const sab=finSemana(x.fecha);
-    const e=est[sab]||(est[sab]={desde:iniSemana(sab),hasta:sab,tipo:"estimado",cant:0,monto:0,cu:new Set()});
+    const e=est[sab]||(est[sab]={desde:addDias(iniSemana(sab),1),hasta:sab,tipo:"estimado",cant:0,monto:0,cu:new Set()});
     e.cant+=+x.cantidad||0;e.monto+=(+x.cantidad||0)*(+x.costoUnit||S.cfg.costoJornal);e.cu.add(Math.round(+x.costoUnit||S.cfg.costoJornal))}
   for(const e of Object.values(est))out.push({...e,per:[{nombre:`${fmtN(e.cant)} jornales × ${[...e.cu].map(fmt).join(" / ")} (sin planilla de sueldos)`,monto:e.monto}]});
   const mv=S.movs.filter(m=>m.obra===id&&esMovMO(m));
@@ -1846,7 +1846,7 @@ function vLegajo(){
     ${!rubros.length?`<div class="empty">Todavía no hay gastos cargados para esta obra.</div>`:""}</section>
   <section class="card" style="border-color:var(--warn)"><div class="row between"><h3>Mano de obra</h3><b class="neg">${fmt(r.costoJ)}</b></div>
     <p class="note" style="margin:2px 0 4px">Lo pagado de verdad en Sueldos a la gente de esta obra (jornaleros y encargado), semana por semana.${MO.estim?` <b style="color:var(--warn)">Las semanas marcadas ESTIMADO no tienen planilla de sueldos: se calculan con jornales × costo del jornal (${fmt(MO.estim)}).</b>`:""}</p>
-    ${MO.semanas.map(w=>`<details class="grpd"><summary><span>${w.tipo==="mov"?"Pagos cargados en caja":`Semana ${esc(fdate(w.desde))} al ${esc(fdate(w.hasta))}`} ${w.tipo==="estimado"?`<span class="pill p-warn">ESTIMADO</span>`:w.tipo==="real"?`<span class="pill p-acc">pagado</span>`:""}</span><b>${fmt(w.monto)}</b></summary><div class="list">${w.per.map(x=>`<div class="item" style="cursor:default"><span class="t">${esc(x.nombre)}</span><span class="m">${fmt(x.monto)}</span></div>`).join("")}</div></details>`).join("")}
+    ${MO.semanas.map(w=>`<details class="grpd"><summary><span>${w.tipo==="mov"?"Pagos cargados en caja":`Semana ${esc(fdate(w.desde))} al ${esc(fdate(w.hasta))}`} ${w.tipo==="estimado"?`<span class="pill p-warn">ESTIMADO</span>`:w.tipo==="real"?`<span class="pill p-acc">pagado</span>`:""}</span><b style="white-space:nowrap">${fmt(w.monto)}</b></summary><div class="list">${w.per.map(x=>`<div class="item" style="cursor:default"><span class="t">${esc(x.nombre)}</span><span class="m">${fmt(x.monto)}</span></div>`).join("")}</div></details>`).join("")}
     ${r.cantG?`<details class="grpd"><summary><span>🛡️ De esto, garantías <span class="note">(${r.cantG} jornales)</span></span><b>${fmt(r.costoG)}</b></summary><div class="list">${S.jorn.filter(x=>x.obra===o.id&&x.garantia).sort((a,b)=>b.fecha.localeCompare(a.fecha)).map(x=>`<div class="item" style="cursor:default"><span class="t">${fdate(x.fecha)} · ${+x.cantidad} jornal${+x.cantidad===1?"":"es"}</span><span class="s">${esc(x.nota||"")}</span><span class="m">${fmt((+x.cantidad||0)*(+x.costoUnit||S.cfg.costoJornal))}</span></div>`).join("")}</div></details>`:""}
     ${!MO.semanas.length?`<div class="empty">Todavía no hay mano de obra para esta obra.</div>`:""}</section>
   ${archivosHtml(o.id,LEG_CATS,"Archivos del legajo","en esta obra")}
