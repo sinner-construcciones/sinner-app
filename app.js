@@ -89,20 +89,39 @@ function ultimoCambio(caja,fecha){const L=S.movs.filter(m=>m.tipo==="cambio"&&+m
 const m2=n=>Math.round(n*100)/100;
 /* un gasto en dólares vale, para la obra, lo que dio el último cambio real anterior (si no hay, lo que se guardó al cargarlo) */
 function valorPesos(m){if(!esUsd(m))return +m.monto||0;const r=ultimoCambio(m.caja,m.fecha)||ultimoCambio(m.caja);return r?m2((+m.usd||0)*r.cot):(+m.monto||0)}
-/* mano de obra por obra: semanas con planilla asignada por obra usan lo pagado de verdad;
-   el resto usa jornales × costo del jornal */
-function costoManoObra(id){
-  let c=0;const sem=S.liqs.filter(l=>(l.filas||[]).some(f=>f.obra));
+/* mano de obra por obra, con lo pagado de verdad:
+   · semanas con planilla de sueldos: lo que se pagó a cada persona (pagado + adelantos) en la obra que tiene asignada;
+     los sueldos fijos con obra (ej. encargado) también van a esa obra; las filas sin obra se reparten según los jornales cargados esa semana
+   · movimientos de la obra con categoría Sueldos / Adelantos
+   · días sin planilla: jornales × costo del jornal (queda marcado como ESTIMADO) */
+const esMovMO=m=>m.tipo==="egreso"&&/^sueldos|adelanto/i.test(m.categoria||"");
+const pagoFila=f=>f.pagado!=null&&f.pagado!==""?(+f.pagado||0)+(+f.adelanto||0):(+f.total||0);
+function manoObraDet(id){
+  const sem=S.liqs.filter(l=>(l.filas||[]).length&&l.desde&&l.hasta);
   const enSem=f=>sem.some(l=>f>=l.desde&&f<=l.hasta);
-  for(const x of S.jorn)if(x.obra===id&&!enSem(x.fecha||""))c+=(+x.cantidad||0)*(+x.costoUnit||S.cfg.costoJornal);
-  for(const l of sem){let sin=0;for(const f of l.filas||[]){if(f.tipo==="fijo")continue;if(f.obra===id)c+=+f.total||0;else if(!f.obra)sin+=+f.total||0}
-    if(sin){const jw=S.jorn.filter(x=>x.fecha>=l.desde&&x.fecha<=l.hasta),tot=jw.reduce((a,x)=>a+(+x.cantidad||0),0),mio=jw.filter(x=>x.obra===id).reduce((a,x)=>a+(+x.cantidad||0),0);if(tot)c+=sin*mio/tot}}
-  return c}
+  const out=[];
+  for(const l of sem){const per=[];let sin=0;
+    for(const f of l.filas||[]){const v=pagoFila(f);if(!v)continue;
+      if(f.obra===id)per.push({nombre:f.nombre+(f.tipo==="fijo"?" (sueldo fijo)":""),monto:v});
+      else if(!f.obra&&f.tipo!=="fijo")sin+=v}
+    if(sin){const jw=S.jorn.filter(x=>x.fecha>=l.desde&&x.fecha<=l.hasta),tot=jw.reduce((a,x)=>a+(+x.cantidad||0),0),mio=jw.filter(x=>x.obra===id).reduce((a,x)=>a+(+x.cantidad||0),0);
+      if(tot&&mio)per.push({nombre:`Sin obra en la planilla, repartido por jornales (${fmtN(mio)} de ${fmtN(tot)})`,monto:sin*mio/tot})}
+    if(per.length)out.push({desde:l.desde,hasta:l.hasta,tipo:"real",per,monto:per.reduce((a,x)=>a+x.monto,0)})}
+  const est={};for(const x of S.jorn){if(x.obra!==id||enSem(x.fecha||""))continue;const sab=finSemana(x.fecha);
+    const e=est[sab]||(est[sab]={desde:iniSemana(sab),hasta:sab,tipo:"estimado",cant:0,monto:0,cu:new Set()});
+    e.cant+=+x.cantidad||0;e.monto+=(+x.cantidad||0)*(+x.costoUnit||S.cfg.costoJornal);e.cu.add(Math.round(+x.costoUnit||S.cfg.costoJornal))}
+  for(const e of Object.values(est))out.push({...e,per:[{nombre:`${fmtN(e.cant)} jornales × ${[...e.cu].map(fmt).join(" / ")} (sin planilla de sueldos)`,monto:e.monto}]});
+  const mv=S.movs.filter(m=>m.obra===id&&esMovMO(m));
+  if(mv.length)out.push({desde:"",hasta:"",tipo:"mov",per:mv.map(m=>({nombre:`${fdate(m.fecha)} · ${m.detalle||m.categoria} (caja ${m.caja})`,monto:valorPesos(m)})),monto:mv.reduce((a,m)=>a+valorPesos(m),0)});
+  out.sort((a,b)=>(b.hasta||"9").localeCompare(a.hasta||"9"));
+  const real=out.filter(x=>x.tipo!=="estimado").reduce((a,x)=>a+x.monto,0),estim=out.filter(x=>x.tipo==="estimado").reduce((a,x)=>a+x.monto,0);
+  return {total:real+estim,real,estim,semanas:out}}
+function costoManoObra(id){return manoObraDet(id).total}
 function resObra(id){
   const m=S.movs.filter(x=>x.obra===id&&x.tipo!=="pase");
   const cobros=m.filter(x=>x.tipo==="ingreso").reduce((a,x)=>a+valorPesos(x),0);
   const cobrosU=m.filter(x=>x.tipo==="ingreso").reduce((a,x)=>a+(+x.usd||+x.usdRef||0),0);
-  const gastos=m.filter(x=>x.tipo==="egreso").reduce((a,x)=>a+valorPesos(x),0);
+  const gastos=m.filter(x=>x.tipo==="egreso"&&!esMovMO(x)).reduce((a,x)=>a+valorPesos(x),0);
   const j=S.jorn.filter(x=>x.obra===id);
   const cantJ=j.reduce((a,x)=>a+(+x.cantidad||0),0);
   const costoJ=costoManoObra(id);
@@ -348,12 +367,12 @@ function vObras(){
   <div class="seg" style="max-width:420px"><button type="button" data-oh="act" aria-pressed="${!hist}">En curso (${L.length})</button><button type="button" data-oh="hist" aria-pressed="${hist}">Histórico (${nH})</button></div>
   <input id="obraQ" list="obrasDL" placeholder="🔎 Buscar obra… (escribí y elegí)" autocomplete="off" style="max-width:420px">
   <datalist id="obrasDL">${sortObras(S.obras.filter(o=>!o.id.startsWith("_"))).map(o=>`<option value="${esc(o.nombre)}">${o.estado==="Terminada"?"Terminada":esc(o.cliente||"")}</option>`).join("")}</datalist>
-  ${hist?vHistorico():`<p class="note" style="margin:0">Tocá una obra para abrir su legajo: números, archivos (presupuestos, planos, contrato, fotos) y bitácora. Resultado = cobrado − gastos de la obra − jornales × costo. Las obras se cotizan en dólar blue y cada cobro se pasa a pesos con la cotización del día.</p>
+  ${hist?vHistorico():`<p class="note" style="margin:0">Tocá una obra para abrir su legajo: números, archivos (presupuestos, planos, contrato, fotos) y bitácora. Resultado = cobrado − compras y gastos − mano de obra (lo pagado en sueldos a la gente de esa obra). Las obras se cotizan en dólar blue y cada cobro se pasa a pesos con la cotización del día.</p>
   ${L.map(o=>{const r=resObra(o.id);const pct=o.contratoUsd&&r.cobrosU?Math.min(100,Math.round(r.cobrosU/o.contratoUsd*100)):null;
    return `<button class="card obra-card" data-edit-obra="${esc(o.id)}">
     <div class="row between" style="width:100%"><div><div style="font-family:var(--display);font-weight:700;font-size:17px">${esc(o.nombre)}</div><div class="note">${esc(o.encargado||"Sin encargado")}${o.contratoUsd?" · Contrato "+contratoTxt(o):""}${adicDe(o).n?` · + ${adicDe(o).n} adicional${adicDe(o).n>1?"es":""}`:""}</div></div>
     <span class="pill ${o.estado==="En curso"?"p-acc":o.estado==="Terminada"?"p-mut":"p-warn"}">${esc(o.estado||"En curso")}</span></div>
-    <div class="mini" style="width:100%"><div>Cobrado<b>${fmt(r.cobros)}</b></div><div>Gastos<b>${fmt(r.gastos)}</b></div><div>Jornales<b>${r.cantJ} · ${fmt(r.costoJ)}</b></div><div>Resultado<b style="color:${r.res<0?"var(--bad)":"var(--good)"}">${fmt(r.res)}</b></div></div>
+    <div class="mini" style="width:100%"><div>Cobrado<b>${fmt(r.cobros)}</b></div><div>Compras y gastos<b>${fmt(r.gastos)}</b></div><div>Mano de obra<b>${fmt(r.costoJ)}</b></div><div>Resultado<b style="color:${r.res<0?"var(--bad)":"var(--good)"}">${fmt(r.res)}</b></div></div>
     ${saldoObra(o,r)?(()=>{const sd=saldoObra(o,r);return `<div style="width:100%"><div style="height:6px;background:var(--line,#e5e5e5);border-radius:3px;overflow:hidden"><div style="width:${sd.pct}%;height:100%;background:var(--good)"></div></div>
       <div class="row between note" style="margin:4px 0 0"><span>Cobrado ${sd.f(Math.round(sd.u))} (${sd.pct}%)</span><b style="color:var(--bad)">Falta ${sd.f(Math.round(sd.falta))}${sd.blue?` · ≈ ${fmt(sd.faltaArs)}`:""}${sd.faltaOtro?` + ${sd.fo(sd.faltaOtro)}`:""}</b></div></div>`})():""}
     <div class="note">Bitácora: ${r.trab} días trabajados · ${r.parc} parciales · ${r.perd} perdidos</div>
@@ -1785,7 +1804,7 @@ function vLegajo(){
   const r=resObra(o.id),f=fechasObra(o),cl=S.cli.find(c=>c.id===o.clienteId);
   const porF=(a,b)=>(b.fecha||"").localeCompare(a.fecha||"")||(b.creado||0)-(a.creado||0);
   const ING=S.movs.filter(m=>m.obra===o.id&&m.tipo==="ingreso").sort(porF);
-  const EGR=S.movs.filter(m=>m.obra===o.id&&m.tipo==="egreso").sort(porF);
+  const EGR=S.movs.filter(m=>m.obra===o.id&&m.tipo==="egreso"&&!esMovMO(m)).sort(porF);const MO=manoObraDet(o.id);
   const tot=L=>L.reduce((a,m)=>a+valorPesos(m),0);
   const rub={};for(const m of EGR){const k=m.categoria||"Otros";(rub[k]=rub[k]||[]).push(m)}
   const egTot=r.gastos+r.costoJ;
@@ -1813,19 +1832,23 @@ function vLegajo(){
         <div class="card stat"><div class="lbl">Falta cobrar</div><div class="num neg">${sd.f(Math.round(sd.falta))}</div><div class="note">${sd.blue?"≈ "+fmt(sd.faltaArs):""}${sd.faltaOtro?`<br><b class="neg">+ ${sd.fo(sd.faltaOtro)}</b> de adicionales en ${sd.otroLbl}`:""}</div></div></div>
       <div class="note" style="margin:0">${sd.blue?`Pesos estimados al blue de hoy (${fmt(sd.blue)}).`:""}${sd.sinU.length?` ⚠ ${sd.sinU.length} cobro${sd.sinU.length>1?"s":""} por ${fmt(sd.sinUArs)} sin dólares asignados: no cuenta${sd.sinU.length>1?"n":""} para el saldo.`:""}</div></div>`:""}
     <div class="grid" style="margin-top:6px"><div class="card stat"><div class="lbl">Ingresos</div><div class="num pos">${fmt(r.cobros)}</div>${r.cobrosU?`<div class="note">${fmtU(Math.round(r.cobrosU))}</div>`:""}</div>
-      <div class="card stat"><div class="lbl">Egresos</div><div class="num neg">${fmt(egTot)}</div><div class="note">${aUsd(egTot)}</div></div>
+      <div class="card stat"><div class="lbl">Compras y gastos</div><div class="num neg">${fmt(r.gastos)}</div><div class="note">${aUsd(r.gastos)}</div></div>
+      <div class="card stat"><div class="lbl">Mano de obra</div><div class="num neg">${fmt(r.costoJ)}</div><div class="note">${MO.estim?"incluye "+fmt(MO.estim)+" estimado":aUsd(r.costoJ)}</div></div>
       <div class="card stat"><div class="lbl">Resultado</div><div class="num ${r.res<0?"neg":""}">${fmt(r.res)}</div><div class="note">${aUsd(r.res)}</div></div></div>
   </section>
   ${isAdmin()&&(o.adicionales||[]).length?adicHtml(o):""}
   ${stockResumenHtml(o.id)}
   <section class="card" style="border-color:var(--good)"><div class="row between"><h3>Ingresos (${ING.length})</h3><b class="pos">${fmt(r.cobros)}${r.cobrosU?`<br><span class="note">${fmtU(Math.round(r.cobrosU))}</span>`:""}</b></div>
     ${ING.length?`<div class="list" style="margin-top:6px">${ING.map(linea).join("")}</div>`:`<div class="empty">Todavía no hay cobros cargados para esta obra.</div>`}</section>
-  <section class="card" style="border-color:var(--bad)"><div class="row between"><h3>Egresos por rubro</h3><b class="neg">${fmt(egTot)}</b></div>
-    <p class="note" style="margin:2px 0 4px">Tocá un rubro para ver cada gasto.</p>
+  <section class="card" style="border-color:var(--bad)"><div class="row between"><h3>Compras y gastos</h3><b class="neg">${fmt(r.gastos)}</b></div>
+    <p class="note" style="margin:2px 0 4px">Materiales, combustible, comida, alquileres y demás. Tocá un rubro para ver cada gasto.</p>
     ${rubros.map(([k,L])=>`<details class="grpd"><summary><span>${esc(k)} <span class="note">(${L.length})</span></span><b>${fmt(tot(L))}</b></summary><div class="list">${L.map(linea).join("")}</div></details>`).join("")}
-    ${r.cantG?`<details class="grpd"><summary><span>🛡️ Garantías <span class="note">(${r.cantG} jornales)</span></span><b>${fmt(r.costoG)}</b></summary><div class="list">${S.jorn.filter(x=>x.obra===o.id&&x.garantia).sort((a,b)=>b.fecha.localeCompare(a.fecha)).map(x=>`<div class="item" style="cursor:default"><span class="t">${fdate(x.fecha)} · ${+x.cantidad} jornal${+x.cantidad===1?"":"es"}</span><span class="s">${esc(x.nota||"")}</span><span class="m">${fmt((+x.cantidad||0)*(+x.costoUnit||S.cfg.costoJornal))}</span></div>`).join("")}</div></details>`:""}
-    <details class="grpd"><summary><span>Mano de obra <span class="note">(${r.cantJ-r.cantG} jornales)</span></span><b>${fmt(r.costoJ-r.costoG)}</b></summary><p class="note" style="margin:0 0 10px">Sale de lo pagado en Sueldos a esta obra; los días sin sueldo pagado se calculan con jornales × costo del jornal. El detalle por día está en Jornales.</p></details>
-    ${!rubros.length&&!r.costoJ?`<div class="empty">Todavía no hay gastos cargados para esta obra.</div>`:""}</section>
+    ${!rubros.length?`<div class="empty">Todavía no hay gastos cargados para esta obra.</div>`:""}</section>
+  <section class="card" style="border-color:var(--warn)"><div class="row between"><h3>Mano de obra</h3><b class="neg">${fmt(r.costoJ)}</b></div>
+    <p class="note" style="margin:2px 0 4px">Lo pagado de verdad en Sueldos a la gente de esta obra (jornaleros y encargado), semana por semana.${MO.estim?` <b style="color:var(--warn)">Las semanas marcadas ESTIMADO no tienen planilla de sueldos: se calculan con jornales × costo del jornal (${fmt(MO.estim)}).</b>`:""}</p>
+    ${MO.semanas.map(w=>`<details class="grpd"><summary><span>${w.tipo==="mov"?"Pagos cargados en caja":`Semana ${esc(fdate(w.desde))} al ${esc(fdate(w.hasta))}`} ${w.tipo==="estimado"?`<span class="pill p-warn">ESTIMADO</span>`:w.tipo==="real"?`<span class="pill p-acc">pagado</span>`:""}</span><b>${fmt(w.monto)}</b></summary><div class="list">${w.per.map(x=>`<div class="item" style="cursor:default"><span class="t">${esc(x.nombre)}</span><span class="m">${fmt(x.monto)}</span></div>`).join("")}</div></details>`).join("")}
+    ${r.cantG?`<details class="grpd"><summary><span>🛡️ De esto, garantías <span class="note">(${r.cantG} jornales)</span></span><b>${fmt(r.costoG)}</b></summary><div class="list">${S.jorn.filter(x=>x.obra===o.id&&x.garantia).sort((a,b)=>b.fecha.localeCompare(a.fecha)).map(x=>`<div class="item" style="cursor:default"><span class="t">${fdate(x.fecha)} · ${+x.cantidad} jornal${+x.cantidad===1?"":"es"}</span><span class="s">${esc(x.nota||"")}</span><span class="m">${fmt((+x.cantidad||0)*(+x.costoUnit||S.cfg.costoJornal))}</span></div>`).join("")}</div></details>`:""}
+    ${!MO.semanas.length?`<div class="empty">Todavía no hay mano de obra para esta obra.</div>`:""}</section>
   ${archivosHtml(o.id,LEG_CATS,"Archivos del legajo","en esta obra")}
   ${planH}
   <section class="card"><h3 style="margin-bottom:8px">Bitácora reciente</h3>
