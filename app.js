@@ -152,10 +152,13 @@ function saldoObra(o,r){const ad=adicDe(o);if(!o.contratoUsd&&!ad.usd&&!ad.ars)r
 const aUsd=n=>{const b=num(S.cfg.cotizacion);return b?"≈ "+fmtU(Math.round(n/b)):""};
 
 /* ---------- navegación ---------- */
-const VERSION="11/12 12:57";
+const VERSION="11/12 15:57";
 const VIEWS=["tarjetas","usd","fede","portada","inicio","cierre","empresa","sueldos","legajo","clientes","cliente","proveedores","proveedor","caja","jornales","bitacora","obras","presupuestos","buscar","encargados","proyeccion","agenda","sec-inicio","sec-dinero","sec-obras","sec-personal","sec-empresa","sec-admin","ms","msd","general","pronto","stock","posibles","posible","fijos","planilla"];
 const VIEWS_ENC=["portada","inicio","caja","cierre","jornales","bitacora","agenda","stock"];
 const isEnc=()=>S.rol==="encargado";
+/* Tami (usuario tami) es la única que hace copias, importa archivos, maneja usuarios y cambia los ajustes */
+const esCreadora=()=>S.rol==="admin"&&!!S.perfil&&S.perfil.usuario==="tami";
+function soloTami(){if(esCreadora())return true;toast("Esto lo maneja solo Tami");return false}
 const puedePos=()=>!isEnc()||!!(S.perfil&&S.perfil.ver_posibles);
 /* algunos encargados (por ahora Lucas) arman presupuestos: ven los suyos y los de posibles clientes */
 const puedePres=()=>!isEnc()||!!(S.perfil&&S.perfil.ver_presupuestos);
@@ -171,7 +174,7 @@ function render(){
     $("#view").innerHTML=vLogin();bindLogin();return}
   const enc=isEnc();
   document.body.classList.add("conMenu");pintarMenu();
-  $("#tabs").style.display="";$("#menuBtn").style.display="";$("#outBtn").style.display="";$("#srchBtn").style.display=enc?"none":"";$("#blueBtn").style.display=enc?"none":"";pintarNov();
+  $("#tabs").style.display="";$("#menuBtn").style.display="";$("#outBtn").style.display="";$("#srchBtn").style.display=enc?"none":"";$("#blueBtn").style.display=enc||!esCreadora()?"none":"";pintarNov();
   document.querySelectorAll("#tabs button").forEach(b=>{b.style.display=enc&&!VIEWS_ENC.includes(b.dataset.v)?"none":"";if(b.dataset.v==="caja")b.textContent=enc?"Gastos":"Caja"});
   $("#tabs").style.gridTemplateColumns=`repeat(${enc?4:7},1fr)`;
   if(!enc&&unidadActual()!=="cons")$("#tabs").style.display="none";
@@ -1423,7 +1426,7 @@ function openObra(o,preset){
 }
 
 /* configuración */
-function openCfg(){
+function openCfg(){if(!soloTami())return;
   const c=S.cfg;
   openSheet(`<form id="fc" style="display:flex;flex-direction:column;gap:12px">${sheetHead("Precios y rendimientos")}
     <div class="two"><label class="f">Dólar blue de hoy <span class="note">(se actualiza solo cada 30 min)</span><input id="k_cot" inputmode="decimal" value="${c.cotizacion||""}"></label>
@@ -1575,7 +1578,7 @@ async function runImport(){
   }catch(e){S.importing=null;toast("Se cortó el pase. Tocá de nuevo: no se duplica nada.");render()}
 }
 
-async function runPack(){
+async function runPack(){if(!soloTami())return;
   if(!isAdmin())return toast("Solo administradores");
   if(S.importing)return;
   const file=await new Promise(res=>{const i=document.createElement("input");i.type="file";i.style.display="none";document.body.appendChild(i);i.onchange=()=>{res(i.files[0]);i.remove()};i.click()});
@@ -1707,7 +1710,7 @@ async function asignarObras(uid,ids){
     if(tiene===quiere)continue;const {id,_por,...rest}=o;
     const enc=quiere?[...(o.encargados||[]),uid]:(o.encargados||[]).filter(x=>x!==uid);
     await db.collection("obras").doc(id).set({...rest,encargados:enc})}}
-async function openUsers(){
+async function openUsers(){if(!soloTami())return;
   const {data,error}=await sb.from("perfiles").select("*").order("creado");
   if(error)return toast("No se pudieron leer los usuarios");
   const rolOpts=sel=>[["encargado","Encargado de obra"],["admin","Administración"],["pendiente","Sin acceso"]].map(([v,l])=>`<option value="${v}" ${sel===v?"selected":""}>${l}</option>`).join("");
@@ -2158,7 +2161,7 @@ let ultimaActividad=Date.now();
 setInterval(async()=>{if(S.auth==="in"&&Date.now()-ultimaActividad>INACTIVIDAD_MIN*60000){await sb.auth.signOut();location.hash="";location.reload()}},60000);
 
 /* ---------- copia de seguridad (solo administración) ---------- */
-async function copiaSeguridad(){
+async function copiaSeguridad(){if(!soloTami())return;
   if(!isAdmin())return;
   const out={app:"Sinner Construcciones",fecha:new Date().toISOString(),tablas:{}};
   if(_busyOn)return;busy("Armando la copia de seguridad…");
@@ -2375,17 +2378,17 @@ function menuItems(){
   const un=unidadActual();
   if(un==="suelo")return [["",[["ms","🚜","Presupuestos y trabajos"],["posibles","🌱","Posibles clientes"],["msd","👷","Dueños de máquinas"],["agenda","📅","Agenda"],["general","📊","Vista general"],["sec-admin","⚙️","Administración"]]]];
   if(un==="inmo"||un==="mkt")return [["",[["pronto","🕒","En preparación"],["agenda","📅","Agenda"],["general","📊","Vista general"],["sec-admin","⚙️","Administración"]]]];
-  return [["",[["sec-inicio","🏠","Inicio"],["agenda","📅","Agenda"],["sec-dinero","💵","Dinero"],["sec-obras","🏗️","Obras"],["sec-personal","👥","Personal"],["sec-empresa","🏢","Empresa"],["sec-admin","⚙️","Administración"],["general","📊","Vista general"]]]];
+  return [["",[["sec-inicio","🏠","Inicio"],["agenda","📅","Agenda"],["sec-dinero","💵","Dinero"],["planilla","🧾","Planilla de sueldos"],["sec-obras","🏗️","Obras"],["sec-personal","👥","Personal"],["sec-empresa","🏢","Empresa"],["sec-admin","⚙️","Administración"],["general","📊","Vista general"]]]];
 }
 const SECC={
   inicio:["🏠","Inicio",[["portada","🏠","Pantalla de inicio","Lo del día y accesos rápidos"],["inicio","📊","Resumen del mes","Ingresos, gastos y obras"],["buscar","🔎","Buscar","Cualquier movimiento o dato"]]],
   dinero:["💵","Dinero",[["caja","💵","Cajas y movimientos","Saldos de cada caja"],["cierre","🔒","Apertura y cierre","Cierre diario de cajas"],["usd","💲","Dólares y cambios","Pases y cambios"],["tarjetas","💳","Tarjetas de crédito","Compras y cuotas"],["proyeccion","📈","Proyección de pagos","Qué hay que pagar cada semana"],["fede","👤","Caja de Federico","Ingresos y gastos personales"]],[["pagorem","📄","Pago con remito"]]],
   obras:["🏗️","Obras",[["obras","🏗️","Obras","Legajos, contratos y adicionales"],["bitacora","📒","Bitácora","Días trabajados y fotos"],["jornales","👷","Jornales","Personas por obra y día"],["presupuestos","📐","Precios y presupuestos","Lista de precios y calculadora"],["posibles","🌱","Posibles clientes","Contactos, presupuestos y carpetas"],["stock","📦","Stock de materiales","Por obra y galpón"]],[["newobra","🏗️","Obra"]]],
-  personal:["👥","Personal",[["sueldos","🧾","Sueldos","Planillas y pagos"],["jornales","👷","Jornales","Personas por obra y día"],["encargados","🦺","Encargados","Accesos y obras a cargo"],["sueldos|emp","🪪","Empleados","Fichas, jornal y sueldo fijo"]],[["newenc","🦺","Encargado"]]],
+  personal:["👥","Personal",[["planilla","🧾","Planilla de sueldos","Días, adelantos y botón Pagar"],["sueldos","🧾","Sueldos","Planillas y pagos"],["jornales","👷","Jornales","Personas por obra y día"],["encargados","🦺","Encargados","Accesos y obras a cargo"],["sueldos|emp","🪪","Empleados","Fichas, jornal y sueldo fijo"]],[["newenc","🦺","Encargado"]]],
   empresa:["🏢","Empresa",[["empresa","🏢","Gastos, herramientas y vehículos","Galpón y gastos generales"],["fijos","📌","Gastos fijos","Alquiler, seguros, impuestos y más"],["clientes","🤝","Clientes","Fichas y legajos"],["proveedores","🚚","Proveedores","Contactos y compras"]],[["newcli","🤝","Cliente"],["newprov","🚚","Proveedor"],["newherr","🛠️","Herramienta"]]],
   admin:["⚙️","Administración",[["@users","👥","Usuarios y contraseñas","Crear, cambiar y compartir accesos"],["@cfg","⚙️","Ajustes","Precios, jornal y saldos"],["@pack","📥","Importar datos","Archivos .json"],["@backup","💾","Copia de seguridad","Descargar todo"],["@link","🔗","Link de la app","Compartir por WhatsApp o copiar"]]]};
 function seccionDe(v){if(v==="portada"||v==="agenda")return null;for(const [k,[, ,L]] of Object.entries(SECC))if(L.some(x=>x[0].split("|")[0]===v))return k;return null}
-function vSeccion(k){const [ic,t,L,N]=SECC[k];
+function vSeccion(k){let [ic,t,L,N]=SECC[k];if(k==="admin"&&!esCreadora())L=L.filter(x=>x[0]==="@link");if(k==="personal"&&!esCreadora())N=(N||[]).filter(x=>x[0]!=="newenc");
   return `<h2>${ic} ${esc(t)}</h2>
   <div style="display:grid;grid-template-columns:repeat(auto-fill,minmax(170px,1fr));gap:10px">${L.map(([v,i,tt,sub])=>`<button class="card" data-secgo="${esc(v)}" style="text-align:left;cursor:pointer;margin:0;display:flex;flex-direction:column;gap:4px"><span style="font-size:24px">${i}</span><b>${esc(tt)}</b><span class="note" style="margin:0">${esc(sub)}</span></button>`).join("")}</div>
   ${N&&N.length?`<div class="row" style="gap:6px;flex-wrap:wrap;margin-top:12px">${N.map(([a,i,tt])=>`<button class="btn pri sm" type="button" data-adm="${a}">+ ${esc(tt)}</button>`).join("")}</div>`:""}`}
@@ -2869,7 +2872,9 @@ function confirmarDuplicado(d,selfId){const L=posiblesDuplicados(d,selfId);if(!L
 /* ---------- planilla de sueldos que arma el encargado (Lucas) ---------- */
 const puedeSue=()=>!isEnc()||!!(S.perfil&&S.perfil.ver_sueldos);
 const PL_FORMAS=[["efectivo","Efectivo"],["transferencia","Transferencia"]];
-function plCaja(){return isEnc()?(S.perfil&&S.perfil.caja)||"Lucas":"Lucas"}
+function plCaja(){return isEnc()?(S.perfil&&S.perfil.caja)||"Lucas":(S.plCajaAdm||"Lucas")}
+/* id de la planilla guardada de la semana: la de Lucas sigue como siempre (sem-fecha); las de otras cajas llevan la caja al final */
+function plLiqId(P){return "sem-"+P.desde+(P.caja==="Lucas"?"":"-"+nrmTxt(P.caja).replace(/[^a-z0-9]+/g,""))}
 function plGrupo(f){if(f.tipo==="fijo")return "Sueldos fijos";const o=S.obras.find(x=>x.id===f.obra);return o?o.nombre:(f.obraNombre||"Sin obra")}
 /* adelantos que el encargado cargó en su caja esa semana, repartidos entre los nombrados en el detalle */
 function plAdelantos(desde,hasta,caja){const emps=S.emp.filter(e=>e.activo!==false),out={};
@@ -2885,7 +2890,7 @@ function plToca(per,desde,hasta){per=per||"semanal";if(per==="semanal")return tr
   for(let d=desde;d<=fin;d=addDias(d,1)){const dd=+d.slice(8,10),ult=mismoDia(d.slice(0,7),31)===d;if(ult||(per==="quincenal"&&dd===15))return true}return false}
 function plProxPago(per,desde){let d=desde;for(let i=0;i<40;i++){const dd=+d.slice(8,10),ult=mismoDia(d.slice(0,7),31)===d;if(ult||(per==="quincenal"&&dd===15))return d;d=addDias(d,1)}return ""}
 function plCalc(f){f.total=f.tipo==="fijo"?(+f.fijo||0):Math.round((+f.dias||0)*(+f.jornal||0));f.saldo=f.total-(+f.adelanto||0)+(+f.ajuste||0);if(f.pagado==null||f.pagadoAuto)f.pagado=f.saldo;f.dif=(+f.pagado||0)-f.saldo;return f}
-function plNueva(desde,hasta){const caja=plCaja(),ad=plAdelantos(desde,hasta,caja),prev=[...(S.liqsPend||[])].filter(l=>l.origen==="app").sort((a,b)=>(b.desde||"").localeCompare(a.desde||""))[0];
+function plNueva(desde,hasta){const caja=plCaja(),ad=plAdelantos(desde,hasta,caja),prev=[...(S.liqsPend||[])].filter(l=>l.origen==="app"&&l.caja===caja).sort((a,b)=>(b.desde||"").localeCompare(a.desde||""))[0];
   const filas=S.emp.filter(e=>e.activo!==false).map(e=>{const pf=prev&&(prev.filas||[]).find(x=>x.empId===e.id);
     return plCalc({empId:e.id,nombre:e.nombre,tipo:e.tipo==="fijo"?"fijo":"jornal",obra:(pf&&pf.obra)||e.obraHabitual||"",obraNombre:(pf&&pf.obraNombre)||e.obraHabitualNombre||"",dias:0,jornal:+e.jornal||0,fijo:+e.sueldoFijo||0,
       adelanto:Math.round(ad[e.id]||0),ajuste:0,forma:(pf&&pf.forma)||"efectivo",paga:(pf&&pf.paga)||caja,pagadoAuto:true,nota:"",periodo:e.periodo||"semanal",incluir:e.tipo==="fijo"?plToca(e.periodo,desde,hasta):true})});
@@ -2896,10 +2901,11 @@ function plActual(){const [a,b]=S.plSem||semanaDef();if(!S.pl||S.pl.desde!==a){c
     for(const f of P.filas){if(!f.periodo){const e=S.emp.find(x=>x.id===f.empId);f.periodo=(e&&e.periodo)||"semanal"}if(!f.adelantoManual&&!f.movId)f.adelanto=Math.round(ad[f.empId]||0);plCalc(f)}
     const ids=new Set(S.movs.map(m=>m.id));P.recibido=(P.recibido||[]).filter(r=>!r.movId||ids.has(r.movId));
     for(const m of S.movs.filter(m=>m.tipo==="pase"&&m.cajaDestino===P.caja&&m.fecha>=P.desde&&m.fecha<=P.hasta))if(!P.recibido.some(r=>r.movId===m.id))P.recibido.push({de:m.caja,monto:+m.monto,fecha:m.fecha,movId:m.id,detalle:m.detalle||""});
-    for(const f of P.filas)if(f.movId&&!ids.has(f.movId)){f.movId=null;f.pagadoFecha=null}}
+    for(const f of P.filas)if(f.movId&&!ids.has(f.movId)){f.movId=null;f.pagadoFecha=null}
+    for(const f of P.filas){const o=f.movId?null:S.movs.find(m=>m.empleadoId===f.empId&&m.planilla&&m.planilla!==P.id&&m.fecha>=P.desde&&m.fecha<=addDias(P.hasta,1)&&/^sueldos/i.test(m.categoria||""));f.pagadoEn=o?o.caja:null}}
   return P}
 function plAdelantosLista(P){return S.movs.filter(m=>m.tipo==="egreso"&&(m.caja===P.caja||m.planillaCaja===P.caja)&&!m.planilla&&m.fecha>=P.desde&&m.fecha<=P.hasta&&(m.empleadoId||/adelanto/i.test(m.categoria||"")||/adelanto/i.test(m.detalle||""))).sort((x,y)=>x.fecha.localeCompare(y.fecha))}
-function plTot(P){const F=P.filas.filter(f=>f.tipo!=="fijo"||f.incluir);const s=k=>F.reduce((a,f)=>a+(+f[k]||0),0);
+function plTot(P){const F=P.filas.filter(f=>(f.tipo!=="fijo"||f.incluir)&&!f.pagadoEn);const s=k=>F.reduce((a,f)=>a+(+f[k]||0),0);
   const mio=F.filter(f=>(f.paga||P.caja)===P.caja),otros=F.filter(f=>(f.paga||P.caja)!==P.caja);
   const pagEf=mio.filter(f=>f.forma!=="transferencia").reduce((a,f)=>a+(+f.pagado||0),0),pagTr=mio.filter(f=>f.forma==="transferencia").reduce((a,f)=>a+(+f.pagado||0),0),pagOtros=otros.reduce((a,f)=>a+(+f.pagado||0),0);
   const yaPag=F.filter(f=>f.movId).reduce((a,f)=>a+(+f.pagado||0),0),aPagar=F.filter(f=>(+f.pagado||0)>0).reduce((a,f)=>a+(+f.pagado||0),0);
@@ -2910,11 +2916,12 @@ function vPlanilla(){if(!puedeSue())return `<div class="empty">No tenés acceso 
   const orden=Object.keys(grupos).sort((a,b)=>(a==="Sueldos fijos")-(b==="Sueldos fijos")||(a==="Sin obra")-(b==="Sin obra")||a.localeCompare(b));
   const perTag=f=>{const per=f.periodo||"semanal";if(per==="semanal")return `<span class="pill p-mut" style="font-size:11px">semanal</span>`;const px=plProxPago(per,P.desde);return `<span class="pill p-warn" style="font-size:11px">${per}${px?" · le toca el "+esc(fdate(px).slice(0,5)):""}</span>`};
   const btnPag=(f,i)=>f.movId?`<button type="button" class="btn sm" data-plpag="${i}" style="background:var(--good-soft);color:var(--good);border-color:var(--good)">✓ Pagado</button>`:(!enviada&&(+f.pagado||0)>0?`<button type="button" class="btn sm" data-plpag="${i}">Pagar</button>`:"");
-  const fila=f=>{const i=P.filas.indexOf(f);if(f.tipo==="fijo")return `<div class="item" style="cursor:default;grid-template-columns:auto 1fr auto;gap:8px;align-items:center"><input type="checkbox" data-plinc="${i}" ${f.incluir?"checked":""} ${enviada||f.movId?"disabled":""} style="width:20px;height:20px"><button type="button" class="linkish" data-plf="${i}" style="text-align:left;background:none;border:0;padding:0;font:inherit;color:inherit"><span class="t">${esc(f.nombre)}</span> ${perTag(f)}<br><span class="s">${f.incluir?`Sueldo fijo · ${f.forma==="transferencia"?"transferencia":"efectivo"}${(f.paga||P.caja)!==P.caja?" · lo paga "+esc(f.paga):""}`:"No se paga esta semana"}${f.nota?" · "+esc(f.nota):""}</span></button><span style="display:flex;flex-direction:column;align-items:flex-end;gap:4px"><b>${f.incluir?fmt(f.pagado):"—"}</b>${f.incluir?btnPag(f,i):""}</span></div>`;
+  const fila=f=>{const i=P.filas.indexOf(f);if(f.pagadoEn)return `<div class="item" style="cursor:default;grid-template-columns:1fr auto;gap:8px;align-items:center;opacity:.6"><span><span class="t">${esc(f.nombre)}</span><br><span class="s">Ya se le pagó esta semana desde la caja ${esc(f.pagadoEn)}</span></span><span class="pill p-good" style="font-size:11px">✓ ${esc(f.pagadoEn)}</span></div>`;if(f.tipo==="fijo")return `<div class="item" style="cursor:default;grid-template-columns:auto 1fr auto;gap:8px;align-items:center"><input type="checkbox" data-plinc="${i}" ${f.incluir?"checked":""} ${enviada||f.movId?"disabled":""} style="width:20px;height:20px"><button type="button" class="linkish" data-plf="${i}" style="text-align:left;background:none;border:0;padding:0;font:inherit;color:inherit"><span class="t">${esc(f.nombre)}</span> ${perTag(f)}<br><span class="s">${f.incluir?`Sueldo fijo · ${f.forma==="transferencia"?"transferencia":"efectivo"}${(f.paga||P.caja)!==P.caja?" · lo paga "+esc(f.paga):""}`:"No se paga esta semana"}${f.nota?" · "+esc(f.nota):""}</span></button><span style="display:flex;flex-direction:column;align-items:flex-end;gap:4px"><b>${f.incluir?fmt(f.pagado):"—"}</b>${f.incluir?btnPag(f,i):""}</span></div>`;
     return `<div class="item" style="cursor:default;grid-template-columns:1fr 54px auto;gap:8px;align-items:center"><button type="button" data-plf="${i}" style="text-align:left;background:none;border:0;padding:0;font:inherit;color:inherit"><span class="t">${esc(f.nombre)}</span> ${perTag(f)}<br><span class="s">${fmt(f.jornal)}/día${f.adelanto?` · adel. ${fmt(f.adelanto)}`:""}${f.ajuste?` · ajuste ${fmt(f.ajuste)}`:""}${f.forma==="transferencia"?" · 🏦 transf.":""}${(f.paga||P.caja)!==P.caja?" · lo paga "+esc(f.paga):""}${f.dif?` · <b style="color:var(--warn)">${f.dif<0?"se le debe "+fmt(-f.dif):"pagado de más "+fmt(f.dif)}</b>`:""}${f.nota?" · "+esc(f.nota):""}</span></button>
       <input data-pld="${i}" inputmode="decimal" value="${f.dias||""}" placeholder="0" aria-label="Días de ${esc(f.nombre)}" ${enviada||f.movId?"disabled":""} style="padding:8px;text-align:center"><span style="display:flex;flex-direction:column;align-items:flex-end;gap:4px"><b style="min-width:90px;text-align:right" data-plsal="${i}">${fmt(f.pagado)}</b><span data-plbtn="${i}">${btnPag(f,i)}</span></span></div>`};
   const adL=plAdelantosLista(P);
   return `<div class="row between" style="flex-wrap:wrap;gap:8px"><h2 style="margin:0">🧾 Planilla de sueldos</h2>${enviada?`<span class="pill p-good">Enviada a administración</span>`:`<span class="pill p-mut">Borrador</span>`}</div>
+  ${isEnc()?"":`<div class="f" style="display:flex;flex-direction:column;gap:6px;font-size:13px;font-weight:600;color:var(--muted)">¿De qué caja salen los sueldos?<div class="chips" style="margin:0;flex-wrap:wrap">${CAJAS.map(c=>`<button type="button" class="chip" data-plcaja="${esc(c)}" aria-pressed="${P.caja===c}">${esc(c)}</button>`).join("")}</div></div>`}
   <div class="two"><label class="f">Desde (lunes)<input type="date" id="pl_d" value="${esc(P.desde)}"></label><label class="f">Hasta (día de pago)<input type="date" id="pl_h" value="${esc(P.hasta)}"></label></div>
   <p class="note" style="margin:0">Poné los días de cada uno y tocá <b>Pagar</b> cuando le pagues: se descuenta en el momento de la caja que paga. Tocá el nombre para cambiar jornal, ajuste, forma de pago, cada cuánto cobra o una nota. Los adelantos se descuentan solos.</p>
   ${enviada?"":`<div class="row" style="gap:8px;flex-wrap:wrap"><button class="btn pri sm" id="pl_adel">+ Adelanto</button></div>`}
@@ -2930,7 +2937,7 @@ function vPlanilla(){if(!puedeSue())return `<div class="empty">No tenés acceso 
     <tfoot><tr><td>${T.sobra>=0?"Te sobra":"Pusiste de tu caja"}</td><td>${fmt(Math.abs(T.sobra))}</td></tr></tfoot></table>
     ${T.sobra>0.5?`<label class="f" style="margin-top:8px">¿Qué hiciste con lo que sobró?<select id="pl_sob" ${enviada?"disabled":""}><option value="">Queda en mi caja</option>${CAJAS.filter(c=>c!==P.caja).map(c=>`<option ${P.sobranteDestino===c?"selected":""}>Se lo pasé a ${esc(c)}</option>`).join("")}</select></label>`:""}</section>
   <label class="f">Notas para administración<textarea id="pl_notas" rows="2" ${enviada?"disabled":""}>${esc(P.notas||"")}</textarea></label>
-  <div class="row" style="gap:8px;flex-wrap:wrap">${enviada?`<button class="btn" id="pl_reabrir">Corregir y volver a enviar</button>`:`<button class="btn" id="pl_save">Guardar borrador</button>`}<button class="btn" id="pl_print">🖨️ Imprimir</button>${enviada?"":`<button class="btn pri" id="pl_send">Enviar a administración</button>`}</div>`}
+  <div class="row" style="gap:8px;flex-wrap:wrap">${enviada?`<button class="btn" id="pl_reabrir">Corregir y volver a enviar</button>`:`<button class="btn" id="pl_save">Guardar borrador</button>`}<button class="btn" id="pl_print">🖨️ Imprimir</button>${enviada?"":`<button class="btn pri" id="pl_send">${isEnc()?"Enviar a administración":"Cerrar la semana"}</button>`}</div>`}
 function bindPlanilla(V){if(!puedeSue())return;const P=plActual();
   const leerExtras=()=>{const n=$("#pl_notas");if(n)P.notas=n.value;const s=$("#pl_sob");if(s)P.sobranteDestino=s.value?s.value.replace("Se lo pasé a ",""):"";};
   V.querySelectorAll("[data-pld]").forEach(x=>x.oninput=()=>{const f=P.filas[+x.dataset.pld];f.dias=num(x.value);plCalc(f);const b=V.querySelector(`[data-plsal="${x.dataset.pld}"]`);if(b)b.textContent=fmt(f.pagado)});
@@ -2941,6 +2948,7 @@ function bindPlanilla(V){if(!puedeSue())return;const P=plActual();
     if(r&&r.movId){if(!confirm(`¿Borrar el pase de ${r.de} por ${fmt(r.monto)}? Se saca de las dos cajas.`))return;try{await db.collection("movimientos").doc(r.movId).delete()}catch(e){return toast(errMsg(e))}}
     P.recibido.splice(+b.dataset.plrdel,1);await plPersist(P,true);render()});
   V.querySelectorAll("[data-plpag]").forEach(b=>b.onclick=()=>{leerExtras();plPagar(P,+b.dataset.plpag)});
+  V.querySelectorAll("[data-plcaja]").forEach(b=>b.onclick=()=>{S.plCajaAdm=b.dataset.plcaja;S.pl=null;render()});
   const pa=$("#pl_pagall");if(pa)pa.onclick=()=>{leerExtras();plPagarTodos(P)};
   const ad=$("#pl_adel");if(ad)ad.onclick=()=>{leerExtras();openPlAdelanto(P)};
   const ra=$("#pl_radd");if(ra)ra.onclick=()=>{leerExtras();openPlRecibido(P)};
@@ -2951,6 +2959,7 @@ function bindPlanilla(V){if(!puedeSue())return;const P=plActual();
     try{await plPersist(P);busyEnd(true,est==="enviada"?"Enviada a administración":"Borrador guardado");S.pl=null;render()}catch(e){busyEnd(false);alert("No se pudo guardar: "+errMsg(e)+"\n\nAvisale a Tami: falta activar el permiso (SQL 17).")}};
   const sv=$("#pl_save");if(sv)sv.onclick=()=>guardar("borrador");
   const se=$("#pl_send");if(se)se.onclick=()=>{const T=plTot(P);if(!T.F.some(f=>f.total))return toast("La planilla está vacía: poné los días");
+    if(!isEnc()){leerExtras();P.estado="enviada";plPersist(P,true).then(()=>revisarPlanillaApp(P));return}
     if(confirm(`Planilla del ${fdate(P.desde)} al ${fdate(P.hasta)}\nSaldo a pagar ${fmt(T.saldo)} · pagado ${fmt(T.pagado)}\nRecibido ${fmt(T.rec)} · ${T.sobra>=0?"sobra":"pusiste"} ${fmt(Math.abs(T.sobra))}\n\n¿La envío a administración?`))guardar("enviada")};
   const rb=$("#pl_reabrir");if(rb)rb.onclick=()=>{P.estado="borrador";render()};
   $("#pl_print").onclick=()=>{leerExtras();imprimirPlanilla(P)}}
@@ -2960,7 +2969,7 @@ async function plPersist(P,silencioso){const T=plTot(P);const d={...P,filasPdf:T
 /* Pagar: el sueldo sale en el momento de la caja que paga (como los gastos fijos); al aprobar la planilla no se vuelve a cargar */
 async function plPagarFila(P,f){const caja=f.paga||P.caja,monto=+f.pagado||0,per=`semana ${fdate(P.desde)} al ${fdate(P.hasta)}`,tr=f.forma==="transferencia";
   const d={fecha:hoy()<P.desde?P.desde:hoy(),tipo:"egreso",caja,obra:f.tipo==="fijo"?"_sueldos":"_jornales",categoria:f.tipo==="fijo"?"Sueldos fijos":"Sueldos",monto,
-    detalle:(f.tipo==="fijo"?`Sueldo ${f.nombre}`:`Jornales ${f.nombre} – ${plGrupo(f)}`)+` – ${per}${tr?" (transferencia)":""}`,empleadoId:f.empId,liquidacion:"sem-"+P.desde,planilla:P.id,planillaCaja:P.caja,...(f.tipo!=="fijo"&&f.obra?{obraTrabajo:f.obra}:{})};
+    detalle:(f.tipo==="fijo"?`Sueldo ${f.nombre}`:`Jornales ${f.nombre} – ${plGrupo(f)}`)+` – ${per}${tr?" (transferencia)":""}`,empleadoId:f.empId,liquidacion:plLiqId(P),planilla:P.id,planillaCaja:P.caja,...(f.tipo!=="fijo"&&f.obra?{obraTrabajo:f.obra}:{})};
   const id=await save("movimientos",null,d);if(!id)return false;f.movId=typeof id==="string"?id:null;f.pagadoFecha=d.fecha;f.pagadoAuto=false;return true}
 async function plPagar(P,i){const f=P.filas[i];
   if(f.movId){if(!confirm(`Desmarcar el pago de ${f.nombre}: se borra el egreso de ${fmt(f.pagado)} de la caja ${f.paga||P.caja}.\n\n¿Seguro?`))return;
@@ -3040,7 +3049,7 @@ function imprimirPlanilla(P){const T=plTot(P);const grupos={};for(const f of T.F
     ${notas||P.notas?`<p style="margin:10px 0 2px"><b>Notas</b></p><ul style="margin:0">${notas}${P.notas?`<li>${esc(P.notas)}</li>`:""}</ul>`:""}`)}
 /* administración aprueba la planilla del encargado: guarda la semana, descuenta los pagos de su caja y carga la plata recibida y el sobrante */
 function revisarPlanillaApp(l){const P=JSON.parse(JSON.stringify(l));P.filas.forEach(f=>{if(f.pagado==null)plCalc(f)});const T=plTot(P);
-  const ya=S.liqs.find(x=>x.id==="sem-"+P.desde);
+  const ya=S.liqs.find(x=>x.id===plLiqId(P));
   const grupos={};for(const f of T.F){const g=plGrupo(f);(grupos[g]=grupos[g]||[]).push(f)}
   openSheet(`<div style="display:flex;flex-direction:column;gap:10px">${sheetHead("Planilla de "+(P.subidaPor||P.caja))}
     <p style="margin:0">Semana ${fdate(P.desde)} al ${fdate(P.hasta)} · caja <b>${esc(P.caja)}</b></p>
@@ -3063,18 +3072,18 @@ function revisarPlanillaApp(l){const P=JSON.parse(JSON.stringify(l));P.filas.for
       busy("Cargando la planilla…");
       try{const pagos=T.F.filter(f=>f.movId).map(f=>({tipo:f.tipo==="fijo"?"fij":"jor",caja:f.paga||P.caja,monto:+f.pagado||0,fecha:f.pagadoFecha||P.hasta,movId:f.movId}));
         for(const x of lineas){const ref=db.collection("movimientos").doc();busyMsg("Cargando pagos…");
-          await ref.set({fecha:P.hasta,tipo:"egreso",caja:x.caja,obra:x.tipo==="fij"?"_sueldos":"_jornales",categoria:x.tipo==="fij"?"Sueldos fijos":"Sueldos",monto:x.monto,detalle:x.detalle,liquidacion:"sem-"+P.desde,creado:Date.now()});
+          await ref.set({fecha:P.hasta,tipo:"egreso",caja:x.caja,obra:x.tipo==="fij"?"_sueldos":"_jornales",categoria:x.tipo==="fij"?"Sueldos fijos":"Sueldos",monto:x.monto,detalle:x.detalle,liquidacion:plLiqId(P),creado:Date.now()});
           pagos.push({tipo:x.tipo,caja:x.caja,monto:x.monto,fecha:P.hasta,movId:ref.id})}
         for(const r of (P.recibido||[]).filter(r=>!r.movId))await db.collection("movimientos").doc().set({fecha:r.fecha||P.hasta,tipo:"pase",caja:r.de,cajaDestino:P.caja,monto:+r.monto,detalle:"Plata para sueldos "+per,creado:Date.now()});
         if(T.sobra>0.5&&P.sobranteDestino)await db.collection("movimientos").doc().set({fecha:P.hasta,tipo:"pase",caja:P.caja,cajaDestino:P.sobranteDestino,monto:Math.round(T.sobra*100)/100,detalle:"Sobrante de sueldos "+per,creado:Date.now()});
         const F=T.F.map(f=>({empId:f.empId,nombre:f.nombre,tipo:f.tipo,obra:f.tipo==="fijo"?"":f.obra||"",dias:+f.dias||0,jornal:+f.jornal||0,fijo:f.tipo==="fijo"?+f.fijo||0:0,total:f.total,adelanto:+f.adelanto||0,desc:-(+f.ajuste||0),saldo:f.saldo,pagado:+f.pagado||0,dif:f.dif||0,forma:f.forma||"efectivo",paga:f.paga||P.caja,...(f.nota?{nota:f.nota}:{})}));
         const tot=pagos.reduce((a,x)=>a+x.monto,0);
-        await db.collection("sueldos").doc("sem-"+P.desde).set({desde:P.desde,hasta:P.hasta,caja:cajasP.join(" + "),filas:F,total:T.total,adelanto:T.adelanto,desc:-T.ajuste,saldo:T.saldo,pagado:tot>=T.saldo-0.5,pagadoMonto:tot,fechaPago:P.hasta,pagos,movIds:{},
+        await db.collection("sueldos").doc(plLiqId(P)).set({desde:P.desde,hasta:P.hasta,caja:cajasP.join(" + "),filas:F,total:T.total,adelanto:T.adelanto,desc:-T.ajuste,saldo:T.saldo,pagado:tot>=T.saldo-0.5,pagadoMonto:tot,fechaPago:P.hasta,pagos,movIds:{},
           nota:`Planilla cargada por ${P.subidaPor||P.caja} en la app. Recibido ${fmt(T.rec)}. ${T.sobra>=0?"Sobrante":"Puesto de la caja"} ${fmt(Math.abs(T.sobra))}${T.sobra>0.5?(P.sobranteDestino?" (pasado a "+P.sobranteDestino+")":" (queda en la caja)"):""}.${P.notas?" "+P.notas:""}`,creado:Date.now()});
         for(const f of T.F){const e=S.emp.find(x=>x.id===f.empId);if(e&&f.periodo&&(e.periodo||"semanal")!==f.periodo){const {id:_i,_por:_p,...r}=e;await db.collection("empleados").doc(e.id).set({...r,periodo:f.periodo});e.periodo=f.periodo}}
         for(const f of T.F.filter(f=>f.tipo!=="fijo"&&f.obra)){const e=S.emp.find(x=>x.id===f.empId);if(e&&e.obraHabitual!==f.obra){const {id:_i,_por:_p,...r}=e;const o=S.obras.find(x=>x.id===f.obra);await db.collection("empleados").doc(e.id).set({...r,obraHabitual:f.obra,obraHabitualNombre:o?o.nombre:""})}}
         await db.collection("sueldos").doc(l.id).delete();
-        busyEnd(true,"Planilla aprobada");closeSheet();liqAbrir(P.desde,P.hasta);location.hash="sueldos";render()}
+        busyEnd(true,"Planilla aprobada");closeSheet();S.pl=null;if(P.caja==="Lucas"){liqAbrir(P.desde,P.hasta);location.hash="sueldos"}render()}
       catch(e){busyEnd(false,"No se pudo");toast(errMsg(e))}}})}
 
 /* encargado: sube el PDF y queda para que administración lo revise */
