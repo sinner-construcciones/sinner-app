@@ -266,7 +266,7 @@ function vCaja(){
   return `<div class="row between"><h2>${enc?"Mis gastos":"Caja"}</h2>${dl&&!enc?`<button class="btn sm" id="expMov">Descargar CSV</button>`:""}</div>
   ${!enc&&!S.cfg.catsV2&&S.movs.length?`<div class="card row between" style="gap:8px;border-color:var(--gold)"><span><b>Categorías nuevas de gastos</b><br><span class="note" style="margin:0">Pasá los gastos que ya estaban cargados a las categorías nuevas. Antes de hacer nada te muestra qué cambia.</span></span><button class="btn sm pri" id="catMig">Pasar ${cambiosCategorias().length} gastos</button></div>`:""}
   ${enc?`<div class="seg" style="max-width:420px"><button type="button" data-encv="caja" aria-pressed="${encM==="caja"}">Mi caja (${esc(miC||"sin asignar")})</button><button type="button" data-encv="obras" aria-pressed="${encM==="obras"}">Gastos de mis obras</button></div>
-  <p class="note" style="margin:0">${encM==="caja"?`Saldo de tu caja: <b>${fmt(saldoCaja(miC))}</b>. Ves todo lo que entra y sale de tu caja.`:"Todos los gastos de tus obras, de cualquier caja. Solo podés corregir lo que cargaste vos."}</p>`:""}
+  <p class="note" style="margin:0">${encM==="caja"?"Ves todo lo que entra y sale de tu caja. El saldo lo controla administración.":"Todos los gastos de tus obras, de cualquier caja. Solo podés corregir lo que cargaste vos."}</p>`:""}
   <label class="f">Buscar<input id="cajaQ" type="search" value="${esc(f.cq||"")}" placeholder="Ej: contenedor, Dick Haus, adelanto Yoni, 85000, Santa Rosa"></label>
   ${qw.length?`<p class="note" style="margin:0">${L.length} resultado${L.length===1?"":"s"}${L.length?` · salidas ${fmt(L.filter(m=>m.tipo==="egreso").reduce((a,m)=>a+(+m.monto||0),0))} · entradas ${fmt(L.filter(m=>m.tipo==="ingreso").reduce((a,m)=>a+(+m.monto||0),0))}`:""}. Mirando ${f.mes==="todo"?"todos los meses":esc(mlabel(f.mes))}${f.caja!=="Todas"&&!enc?" de la caja "+esc(f.caja):""}.</p>`:""}
   <div class="chips" ${enc?'style="display:none"':""}>${["Todas",...CAJAS].map(c=>`<button class="chip" aria-pressed="${f.caja===c}" data-caja="${c}">${c}</button>`).join("")}</div>
@@ -1667,7 +1667,6 @@ function vInicioEnc(){
   const ult=S.movs.filter(m=>m.caja===S.perfil?.caja||m.cajaDestino===S.perfil?.caja).sort((a,b)=>(b.fecha||"").localeCompare(a.fecha||"")||(b.creado||0)-(a.creado||0)).slice(0,5);
   return `<div class="row between"><h2>Hola, ${esc(S.perfil?.nombre||"")}</h2><span class="note">${esc(dlabel(hoyS))}</span></div>
   <div class="grid"><button class="btn pri" data-new="mov" style="padding:16px">+ Gasto</button><button class="btn pri" data-new="jor" style="padding:16px">+ Jornales</button><button class="btn pri" data-new="bit" style="padding:16px">+ Bitácora</button></div>
-  ${S.perfil?.caja?`<section class="card"><div class="row between"><h3>Saldo de tu caja (${esc(S.perfil.caja)})</h3><span class="num ${saldoCaja(S.perfil.caja)<0?"neg":""}" style="font-size:22px;font-weight:800">${fmt(saldoCaja(S.perfil.caja))}</span></div></section>`:""}
   <section class="card"><h3 style="margin-bottom:10px">Bitácora de hoy</h3>
     ${mias.length?`<div class="list">${mias.map(o=>{const b=S.bit.find(x=>x.obra===o.id&&x.fecha===hoyS);
       return `<button class="item" data-bit-new="${esc(o.id)}"><span class="t">${esc(o.nombre)}</span><span class="s">${b?"Cargada":"Tocá para cargar"}</span><span class="m">${b?pillTrab(b.trabajo):`<span class="pill p-warn">Falta cargar</span>`}</span></button>`}).join("")}</div>`:`<div class="empty">No hay obras en curso.</div>`}</section>
@@ -2458,25 +2457,25 @@ function vCierre(){
   return `<div class="row between"><h2>Apertura y cierre de cajas</h2></div>
   <div class="row" style="align-items:flex-end;gap:10px"><label class="f">Día<input type="date" id="ci_f" value="${esc(f)}" max="${hoy()}"></label>
     <button class="btn sm" id="ci_hoy">Hoy</button>${enc?"":`<button class="btn sm" id="ci_wsp" style="background:#25D366;color:#fff;border-color:#25D366">Enviar por WhatsApp</button><button class="btn sm" id="ci_wa">Copiar resumen</button>`}</div>
-  <p class="note" style="margin:0">Apertura = saldo con el que arrancó la caja ese día. Contá la plata que hay realmente y ponela en “Contado”: la app calcula la diferencia. Si hay diferencia, podés registrarla como ajuste para que el saldo quede igual a la realidad.</p>
+  <p class="note" style="margin:0">${enc?"Contá la plata que hay realmente en tu caja y anotala. Administración compara con lo cargado.":"Apertura = saldo con el que arrancó la caja ese día. Contá la plata que hay realmente y ponela en “Contado”: la app calcula la diferencia. Si hay diferencia, podés registrarla como ajuste para que el saldo quede igual a la realidad."}</p>
   ${tablaCierre(cajas,f,false)}
   ${enc?"":resumenDiaHtml(f)}
   <section class="card"><h3 style="margin-bottom:8px">Últimos cierres</h3>${hist.length?`<div class="list">${hist.map(x=>{const now=datosCierre(x.caja,x.fecha),cambio=Math.abs(now.teorico-(x.ajusteMovId?+x.contado:+x.teorico||0))>=1;
-    return `<div class="item" style="cursor:default"><span class="t">${esc(fdate(x.fecha))} · Caja ${esc(x.caja)}</span><span class="s">Teórico ${fmt(x.teorico)} · Contado ${fmt(x.contado)}${x.cerradoPor?" · "+esc(x.cerradoPor):""}${x.nota?" · "+esc(x.nota):""}${cambio?` · <b style="color:var(--bad)">⚠ se cargaron o corrigieron movimientos después del cierre</b>`:""}</span><span class="m" style="color:${Math.abs(+x.diferencia||0)<1?"var(--good)":"var(--bad)"}">${Math.abs(+x.diferencia||0)<1?"OK":(x.diferencia>0?"+ ":"− ")+fmt(Math.abs(x.diferencia))}</span></div>`}).join("")}</div>`:`<div class="empty">Todavía no hay cierres.</div>`}</section>`;
+    return `<div class="item" style="cursor:default"><span class="t">${esc(fdate(x.fecha))} · Caja ${esc(x.caja)}</span><span class="s">${enc?"":`Teórico ${fmt(x.teorico)} · `}Contado ${fmt(x.contado)}${x.cerradoPor?" · "+esc(x.cerradoPor):""}${x.nota?" · "+esc(x.nota):""}${cambio?` · <b style="color:var(--bad)">⚠ se cargaron o corrigieron movimientos después del cierre</b>`:""}</span>${enc?`<span class="m"><span class="pill p-good">Cerrada</span></span>`:`<span class="m" style="color:${Math.abs(+x.diferencia||0)<1?"var(--good)":"var(--bad)"}">${Math.abs(+x.diferencia||0)<1?"OK":(x.diferencia>0?"+ ":"− ")+fmt(Math.abs(x.diferencia))}</span>`}</div>`}).join("")}</div>`:`<div class="empty">Todavía no hay cierres.</div>`}</section>`;
 }
-function tablaCierre(cajas,f,soloVer){
+function tablaCierre(cajas,f,soloVer){const E=isEnc();/* encargados: cierre "a ciegas", no ven el saldo ni la diferencia */
   return `<div class="grid" style="grid-template-columns:repeat(auto-fill,minmax(260px,1fr))">${cajas.map(c=>{const d=datosCierre(c,f),ya=S.cierres.find(x=>x.caja===c&&x.fecha===f);
     return `<section class="card" data-ci="${esc(c)}" style="display:flex;flex-direction:column;gap:6px">
       <div class="row between"><h3>Caja ${esc(c)}</h3>${ya?`<span class="pill p-good">Cerrada</span>`:`<span class="pill p-warn">Abierta</span>`}</div>
-      <table><tbody><tr><td>Apertura</td><td>${fmt(d.apertura)}</td></tr>
+      <table><tbody>${E?"":`<tr><td>Apertura</td><td>${fmt(d.apertura)}</td></tr>`}
         <tr><td>Entradas${d.cant?` <span class="note">(${d.cant} mov.)</span>`:""}</td><td style="color:var(--good)">${d.ent?"+ "+fmt(d.ent):"—"}</td></tr>
         <tr><td>Salidas</td><td>${d.sal?"− "+fmt(d.sal):"—"}</td></tr></tbody>
-        <tfoot><tr><td>Debería haber</td><td>${fmt(d.teorico)}</td></tr></tfoot></table>
-      <label class="f">Pesos contados (lo que hay de verdad)<input data-cont inputmode="decimal" value="${ya?ya.contado:((S.ciDraft||{})[c+f]||{}).a||""}" placeholder="${Math.round(d.teorico)}" ${soloVer?"disabled":""}></label>
-      ${d.conUsd||ya?.contadoUsd!=null&&ya?.teoricoUsd?`<div class="row between note" style="margin:0"><span>Dólares: apertura ${fmtU(d.aperturaUsd)}</span><b>Debería haber ${fmtU(d.teoricoUsd)}</b></div>
-      <label class="f">Dólares contados<input data-contu inputmode="decimal" value="${ya&&ya.contadoUsd!=null?ya.contadoUsd:((S.ciDraft||{})[c+f]||{}).u||""}" placeholder="${d.teoricoUsd}" ${soloVer?"disabled":""}></label>
-      <span data-difu>${ya&&ya.contadoUsd!=null?difUsdHtml(ya.contadoUsd-d.teoricoUsd):""}</span>`:""}
-      <div class="row between"><span data-dif>${ya?difHtml(ya.contado-d.teorico):""}</span>${soloVer?"":`<button class="btn sm ${ya?"":"pri"}" data-cerrar>${ya?"Actualizar cierre":"Cerrar caja"}</button>`}</div>
+        ${E?"":`<tfoot><tr><td>Debería haber</td><td>${fmt(d.teorico)}</td></tr></tfoot>`}</table>
+      <label class="f">Pesos contados (lo que hay de verdad)<input data-cont inputmode="decimal" value="${ya?ya.contado:((S.ciDraft||{})[c+f]||{}).a||""}" placeholder="${E?"Ej: 150000":Math.round(d.teorico)}" ${soloVer?"disabled":""}></label>
+      ${d.conUsd||ya?.contadoUsd!=null&&ya?.teoricoUsd?`${E?"":`<div class="row between note" style="margin:0"><span>Dólares: apertura ${fmtU(d.aperturaUsd)}</span><b>Debería haber ${fmtU(d.teoricoUsd)}</b></div>`}
+      <label class="f">Dólares contados<input data-contu inputmode="decimal" value="${ya&&ya.contadoUsd!=null?ya.contadoUsd:((S.ciDraft||{})[c+f]||{}).u||""}" placeholder="${E?"":d.teoricoUsd}" ${soloVer?"disabled":""}></label>
+      <span data-difu>${!E&&ya&&ya.contadoUsd!=null?difUsdHtml(ya.contadoUsd-d.teoricoUsd):""}</span>`:""}
+      <div class="row between"><span data-dif>${E?(ya?`<span class="note">Contado ${fmt(ya.contado)}</span>`:""):ya?difHtml(ya.contado-d.teorico):""}</span>${soloVer?"":`<button class="btn sm ${ya?"":"pri"}" data-cerrar>${ya?"Actualizar cierre":"Cerrar caja"}</button>`}</div>
     </section>`}).join("")}</div>
   ${soloVer||cajas.length<2?"":`<div class="row between"><span class="note">Las cajas sin “Contado” se cierran con lo que debería haber.</span><button class="btn pri" id="ci_todas">Cerrar todas las cajas</button></div>`}`;
 }
@@ -2532,9 +2531,10 @@ function bindCierre(V){
   const bh=V.querySelector("#ci_hoy");if(bh)bh.onclick=()=>{S.filt.cierreF=hoy();render()};
   V.querySelectorAll("[data-ci]").forEach(tr=>{const c=tr.dataset.ci,inp=tr.querySelector("[data-cont]"),iu=tr.querySelector("[data-contu]");
     const dr=()=>{S.ciDraft=S.ciDraft||{};S.ciDraft[c+f]={a:inp?inp.value:"",u:iu?iu.value:""}};
-    if(inp)inp.oninput=()=>{dr();const d=datosCierre(c,f);tr.querySelector("[data-dif]").innerHTML=inp.value===""?"":difHtml(num(inp.value)-d.teorico)};
-    if(iu)iu.oninput=()=>{dr();const d=datosCierre(c,f);tr.querySelector("[data-difu]").innerHTML=iu.value===""?"":difUsdHtml(num(iu.value)-d.teoricoUsd)};
-    const b=tr.querySelector("[data-cerrar]");if(b)b.onclick=async()=>{try{await guardarCierre(c,f,inp.value,true,iu?iu.value:null);toast("Caja "+c+" cerrada")}catch(e){toast(errMsg(e))}}});
+    const E=isEnc();
+    if(inp)inp.oninput=()=>{dr();if(E)return;const d=datosCierre(c,f);tr.querySelector("[data-dif]").innerHTML=inp.value===""?"":difHtml(num(inp.value)-d.teorico)};
+    if(iu)iu.oninput=()=>{dr();if(E)return;const d=datosCierre(c,f);tr.querySelector("[data-difu]").innerHTML=iu.value===""?"":difUsdHtml(num(iu.value)-d.teoricoUsd)};
+    const b=tr.querySelector("[data-cerrar]");if(b)b.onclick=async()=>{try{if(E&&inp.value.trim()==="")return toast("Anotá cuánta plata contaste");await guardarCierre(c,f,inp.value,!E,iu?iu.value:null);toast(E?"Listo, caja cerrada. Administración revisa los números.":"Caja "+c+" cerrada")}catch(e){toast(errMsg(e))}}});
   const bt=V.querySelector("#ci_todas");if(bt)bt.onclick=async()=>{try{for(const tr of V.querySelectorAll("[data-ci]"))await guardarCierre(tr.dataset.ci,f,tr.querySelector("[data-cont]").value,true,tr.querySelector("[data-contu]")?tr.querySelector("[data-contu]").value:null);toast("Cajas cerradas")}catch(e){toast(errMsg(e))}};
   const bw=V.querySelector("#ci_wa");if(bw)bw.onclick=()=>navigator.clipboard.writeText(textoResumen(f)).then(()=>toast("Resumen copiado: pegalo en WhatsApp"));
   const bz=V.querySelector("#ci_wsp");if(bz)bz.onclick=()=>{const u="https://wa.me/?text="+encodeURIComponent(textoResumen(f));const w=window.open(u,"_blank");if(!w)location.href=u};
