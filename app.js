@@ -1121,6 +1121,9 @@ function openMov(m,preset){
   const legacyUsd=!!m.usd&&!m.moneda&&m.tipo!=="cambio";
   const pasarADolares=legacyUsd&&(m.tipo==="pase"||!(+m.monto));
   const encIngCaja=isEnc()&&m.tipo==="pase"&&m.cajaDestino===S.perfil.caja?m.caja:"";
+  /* entrada que es un pase: encargados y cualquier usuario con caja propia eligen de qué caja vino y se descuenta de ahí */
+  const miCaja=(S.perfil&&S.perfil.caja)||"",ingDeOn=!!miCaja&&(isEnc()||!e);
+  const ING_DE=[...CAJAS.filter(c=>c!==miCaja).map(c=>[c,c==="General"?"De la caja General":c==="Tamara"?"Me la dio Tamara (administración)":"Me la dio "+c]),["","Cobro de una obra u otro"]];
   const st={tipo:encIngCaja?"ingreso":m.tipo,enUsd:legacyUsd&&!pasarADolares,mon:esUsd(m)||pasarADolares?"USD":"ARS",pago:m.pago==="tarjeta"?"tarjeta":"caja"};
   const TARJ=(S.cfg.tarjetas&&S.cfg.tarjetas.length?S.cfg.tarjetas:["Bancor Federico"]);
   openSheet(`<form id="fm" style="display:flex;flex-direction:column;gap:12px">${sheetHead(e?"Editar movimiento":"Nuevo movimiento")}
@@ -1133,7 +1136,7 @@ function openMov(m,preset){
     <div class="seg" id="segMon" style="max-width:280px">${[["ARS","En pesos"],["USD","En dólares"]].map(([v,l])=>`<button type="button" data-mon="${v}" aria-pressed="${st.mon===v}">${l}</button>`).join("")}</div>
     <div class="two"><label class="f">Fecha<input type="date" id="m_fecha" value="${esc(m.fecha)}" required></label>
       <label class="f"><span id="lblCaja">Caja</span><select id="m_caja" ${isEnc()?"disabled":""}>${(CAJAS.includes(m.caja)?CAJAS:[m.caja,...CAJAS]).map(c=>`<option ${m.caja===c?"selected":""}>${esc(c)}</option>`).join("")}</select></label></div>
-    ${isEnc()?`<label class="f" id="wIngDe">¿De dónde vino la plata?<select id="m_ingDe">${[["Numa","Me la dio Numa"],["Federico","Me la dio Federico"],["Tamara","Me la dio Tamara (administración)"],["","Cobro de una obra u otro"]].map(([v,l])=>`<option value="${v}" ${(e?encIngCaja:"Numa")===v?"selected":""}>${l}</option>`).join("")}</select></label>`:""}
+    ${ingDeOn?`<label class="f" id="wIngDe">¿De dónde vino la plata?<select id="m_ingDe">${ING_DE.map(([v,l])=>`<option value="${esc(v)}" ${(e?encIngCaja:"Numa")===v?"selected":""}>${esc(l)}</option>`).join("")}</select><span class="note" id="m_ingDeInfo" style="font-weight:400"></span></label>`:""}
     ${isEnc()&&!e&&m.pagoDe?`<label class="f" id="wPagoDe">¿Con qué plata lo pagaste?<select id="m_pagoDe"><option value="">De mi caja (${esc(S.perfil.caja)})</option><option value="Numa">Me la dio Numa</option><option value="Federico">Me la dio Federico</option></select></label>`:""}
     <div class="two" id="wCuenta"><label class="f"><span id="lblCuenta">Cuenta</span><select id="m_cuenta"></select></label><label class="f" id="wCuentaA"><span id="lblCuentaA">A la cuenta</span><select id="m_cuentaA"></select></label>
       <label class="f" id="wComi">Comisión que cobraron<input id="m_comi" inputmode="decimal" placeholder="Ej: 60000 o 3%" value="${esc(m.comision||"")}"></label></div>
@@ -1209,10 +1212,10 @@ function openMov(m,preset){
       const p=st.tipo==="pase",cb=st.tipo==="cambio"||st.tipo==="mover",usd=!cb&&st.mon==="USD";
       sh.querySelectorAll("#segMon button").forEach(b=>b.setAttribute("aria-pressed",b.dataset.mon===st.mon));
       $("#segMon").style.display=cb||tc||isEnc()?"none":"";$("#wUsd").style.display=legacyUsd&&st.mon!=="USD"?"":"none";if(st.mon==="USD")st.enUsd=false;
-      $("#wDest").style.display=p?"":"none";if($("#wProv"))$("#wProv").style.display=st.tipo==="egreso"?"":"none";const ingC=isEnc()&&st.tipo==="ingreso"&&$("#m_ingDe")&&$("#m_ingDe").value;$("#wObra").style.display=p||cb||ingC?"none":"flex";
-      if($("#wIngDe"))$("#wIngDe").style.display=st.tipo==="ingreso"?"":"none";if($("#wPagoDe"))$("#wPagoDe").style.display=st.tipo==="egreso"?"":"none";
+      $("#wDest").style.display=p?"":"none";if($("#wProv"))$("#wProv").style.display=st.tipo==="egreso"?"":"none";const ingOn=!!$("#m_ingDe")&&st.tipo==="ingreso"&&(isEnc()||$("#m_caja").value===miCaja),ingC=ingOn&&$("#m_ingDe").value;$("#wObra").style.display=p||cb||ingC?"none":"flex";
+      if($("#wIngDe")){$("#wIngDe").style.display=ingOn?"":"none";$("#m_ingDeInfo").textContent=ingC?`Entra a tu caja (${miCaja}) y se descuenta solo de la caja ${ingC}.`:"";if(ingC)$("#wCuenta").style.display="none"}if($("#wPagoDe"))$("#wPagoDe").style.display=st.tipo==="egreso"?"":"none";
       $("#wEmp").style.display=st.tipo==="egreso"&&$("#m_cat").value==="Adelantos de empleados"&&S.emp.length?"":"none";$("#lblCaja").textContent=p?"De la caja":"Caja";
-      $("#wUsdF").style.display=st.enUsd&&!cb&&!usd?"grid":"none";$("#wUsdRef").style.display=st.tipo==="ingreso"&&!usd&&!st.enUsd&&!isEnc()?"":"none";$("#m_monto").readOnly=false;
+      $("#wUsdF").style.display=st.enUsd&&!cb&&!usd?"grid":"none";$("#wUsdRef").style.display=st.tipo==="ingreso"&&!usd&&!st.enUsd&&!isEnc()&&!ingC?"":"none";$("#m_monto").readOnly=false;
       const soloCambio=st.tipo==="cambio";
       $("#wUsdX").style.display=soloCambio||usd?"":"none";$("#lblUsdX").textContent=soloCambio?"Dólares que cambiaste":"Monto en dólares";
       $("#wMonto").style.display=usd?"none":"";$("#lblMonto").textContent=soloCambio?"Pesos que te dieron":st.tipo==="mover"?"Pesos que pasaste":"Monto en pesos";usdInfo();
@@ -1234,7 +1237,7 @@ function openMov(m,preset){
       el.style.display="none"}
     $("#m_usdx").addEventListener("input",usdInfo);$("#m_monto").addEventListener("input",usdInfo);$("#m_caja").addEventListener("change",usdInfo);
     $("#m_cat").addEventListener("change",upd);
-    if(isEnc()&&$("#m_ingDe"))$("#m_ingDe").addEventListener("change",upd);
+    if($("#m_ingDe")){$("#m_ingDe").addEventListener("change",upd);$("#m_caja").addEventListener("change",upd)}
     if(isEnc()&&!["egreso","ingreso"].includes(st.tipo))st.tipo="egreso";
     $("#m_enusd").onchange=ev=>{st.enUsd=ev.target.checked;upd();calc()};
     /* en dólares: se puede poner a cuánto lo tomaron o directamente los pesos que dieron; uno calcula el otro */
@@ -1260,8 +1263,8 @@ function openMov(m,preset){
       if(st.tipo==="mover"){d.cuentaDe=$("#m_cuenta").value;d.cuentaA=$("#m_cuentaA").value;const ct=String($("#m_comi").value||"").trim();
         d.comision=/%$/.test(ct)?m2(monto*num(ct.replace("%",""))/100):num(ct);d.categoria="Movimiento entre cuentas";d.obra="_empresa"}
       else if(conCtas){if($("#m_cuenta").parentElement.style.display!=="none")d.cuenta=$("#m_cuenta").value;if(st.tipo==="pase"&&$("#wCuentaA").style.display!=="none")d.cuentaDest=$("#m_cuentaA").value}
-      const ingCaja=isEnc()&&st.tipo==="ingreso"&&$("#m_ingDe")?$("#m_ingDe").value:"";
-      if(ingCaja){d.tipo="pase";d.caja=ingCaja;d.cajaDestino=S.perfil.caja;d.cargadoPor=(S.perfil&&S.perfil.nombre)||"encargado";if(!d.detalle)d.detalle="Plata que me dio "+ingCaja}
+      const ingCaja=$("#wIngDe")&&$("#wIngDe").style.display!=="none"?$("#m_ingDe").value:"";
+      if(ingCaja){d.tipo="pase";d.caja=ingCaja;d.cajaDestino=miCaja;d.cargadoPor=(S.perfil&&S.perfil.nombre)||"encargado";delete d.cuenta;if(!d.detalle)d.detalle=(ingCaja==="General"?"Plata de la caja General":"Plata que me dio "+ingCaja)}
       else if(st.tipo==="pase"){d.cajaDestino=$("#m_dest").value;if(d.cajaDestino===d.caja)return toast("Elegí dos cajas distintas")}
       else if(st.tipo==="cambio"||st.tipo==="mover"){}
       else{d.categoria=$("#m_cat").value;
@@ -1290,7 +1293,7 @@ function openMov(m,preset){
         if(d.comision>0){await ref.set({fecha:d.fecha,tipo:"egreso",caja:d.caja,cuenta:d.cuentaDe,monto:d.comision,obra:"_empresa",categoria:"Comisiones bancarias",detalle:`Comisión por pasar ${fmt(d.monto)} de ${d.cuentaDe} a ${d.cuentaA}`,creado:Date.now()});
           const mid=typeof nid==="string"?nid:m.id;if(!cid)await db.collection("movimientos").doc(mid).set({...d,comisionMovId:ref.id})}
         else if(cid)await ref.delete()}
-      if(nid){closeSheet();toast("Guardado en la caja "+d.caja);if(rem)setTimeout(()=>emitirRemito({...d,id:typeof nid==="string"?nid:m.id},true),350)}};
+      if(nid){closeSheet();toast(d.tipo==="pase"?`Guardado: entra a ${d.cajaDestino} y sale de ${d.caja}`:"Guardado en la caja "+d.caja);if(rem)setTimeout(()=>emitirRemito({...d,id:typeof nid==="string"?nid:m.id},true),350)}};
   });
 }
 
