@@ -152,8 +152,8 @@ function saldoObra(o,r){const ad=adicDe(o);if(!o.contratoUsd&&!ad.usd&&!ad.ars)r
 const aUsd=n=>{const b=num(S.cfg.cotizacion);return b?"≈ "+fmtU(Math.round(n/b)):""};
 
 /* ---------- navegación ---------- */
-const VERSION="11/12 15:57";
-const VIEWS=["tarjetas","usd","fede","portada","inicio","cierre","empresa","sueldos","legajo","clientes","cliente","proveedores","proveedor","caja","jornales","bitacora","obras","presupuestos","buscar","encargados","proyeccion","agenda","sec-inicio","sec-dinero","sec-obras","sec-personal","sec-empresa","sec-admin","ms","msd","general","pronto","stock","posibles","posible","fijos","planilla"];
+const VERSION="14/12 10:06";
+const VIEWS=["tarjetas","usd","fede","portada","inicio","cierre","empresa","sueldos","legajo","clientes","cliente","proveedores","proveedor","caja","jornales","bitacora","obras","presupuestos","buscar","encargados","proyeccion","agenda","sec-inicio","sec-dinero","sec-obras","sec-personal","sec-empresa","sec-admin","ms","msd","general","pronto","stock","posibles","posible","fijos","planilla","seguridad"];
 const VIEWS_ENC=["portada","inicio","caja","cierre","jornales","bitacora","agenda","stock"];
 const isEnc=()=>S.rol==="encargado";
 /* Tami (usuario tami) es la única que hace copias, importa archivos, maneja usuarios y cambia los ajustes */
@@ -189,7 +189,7 @@ function render(){
   else if(S.stale) top=`<div class="banner">Todavía no se pudo traer la información. Revisá la conexión; lo que ves puede estar desactualizado.</div>`;
   const sc=!enc&&!v.startsWith("sec-")?seccionDe(v):null;
   if(sc)top+=`<button class="btn sm" data-secback="${sc}" style="margin-bottom:6px;width:auto;align-self:flex-start;justify-self:start">‹ ${esc(SECC[sc][1])}</button>`;
-  el.innerHTML = top + ({tarjetas:vTarjetas,fijos:vFijos,planilla:vPlanilla,usd:vUsd,fede:vFede,cierre:vCierre,portada:vPortada,inicio:enc?vInicioEnc:vInicio,caja:vCaja,jornales:vJornales,bitacora:vBitacora,obras:vObras,presupuestos:vPresupuestos,buscar:vBuscar,"sec-inicio":()=>vSeccion("inicio"),"sec-dinero":()=>vSeccion("dinero"),"sec-obras":()=>vSeccion("obras"),"sec-personal":()=>vSeccion("personal"),"sec-empresa":()=>vSeccion("empresa"),"sec-admin":()=>vSeccion("admin"),ms:vMS,msd:vMSD,general:vGeneral,pronto:vPronto,stock:vStock,encargados:vEncargados,proyeccion:vProyeccion,agenda:vAgenda,empresa:vEmpresa,sueldos:vSueldos,legajo:vLegajo,posibles:vPosibles,posible:vPosible,clientes:vClientes,cliente:vCliente,proveedores:vProveedores,proveedor:vProveedor}[v])();
+  el.innerHTML = top + ({tarjetas:vTarjetas,fijos:vFijos,planilla:vPlanilla,usd:vUsd,fede:vFede,cierre:vCierre,portada:vPortada,inicio:enc?vInicioEnc:vInicio,caja:vCaja,jornales:vJornales,bitacora:vBitacora,obras:vObras,presupuestos:vPresupuestos,buscar:vBuscar,"sec-inicio":()=>vSeccion("inicio"),"sec-dinero":()=>vSeccion("dinero"),"sec-obras":()=>vSeccion("obras"),"sec-personal":()=>vSeccion("personal"),"sec-empresa":()=>vSeccion("empresa"),"sec-admin":()=>vSeccion("admin"),ms:vMS,msd:vMSD,general:vGeneral,pronto:vPronto,stock:vStock,seguridad:vSeguridad,encargados:vEncargados,proyeccion:vProyeccion,agenda:vAgenda,empresa:vEmpresa,sueldos:vSueldos,legajo:vLegajo,posibles:vPosibles,posible:vPosible,clientes:vClientes,cliente:vCliente,proveedores:vProveedores,proveedor:vProveedor}[v])();
   bindView(v);
   $("main").scrollTop = render.lastV===v? $("main").scrollTop : 0; render.lastV=v;
 }
@@ -2386,7 +2386,7 @@ function menuItems(){
 const SECC={
   inicio:["🏠","Inicio",[["portada","🏠","Pantalla de inicio","Lo del día y accesos rápidos"],["inicio","📊","Resumen del mes","Ingresos, gastos y obras"],["buscar","🔎","Buscar","Cualquier movimiento o dato"]]],
   dinero:["💵","Dinero",[["caja","💵","Cajas y movimientos","Saldos de cada caja"],["cierre","🔒","Apertura y cierre","Cierre diario de cajas"],["usd","💲","Dólares y cambios","Pases y cambios"],["tarjetas","💳","Tarjetas de crédito","Compras y cuotas"],["proyeccion","📈","Proyección de pagos","Qué hay que pagar cada semana"],["fede","👤","Caja de Federico","Ingresos y gastos personales"]],[["pagorem","📄","Pago con remito"]]],
-  obras:["🏗️","Obras",[["obras","🏗️","Obras","Legajos, contratos y adicionales"],["bitacora","📒","Bitácora","Días trabajados y fotos"],["jornales","👷","Jornales","Personas por obra y día"],["presupuestos","📐","Precios y presupuestos","Lista de precios y calculadora"],["posibles","🌱","Posibles clientes","Contactos, presupuestos y carpetas"],["stock","📦","Stock de materiales","Por obra y galpón"]],[["newobra","🏗️","Obra"]]],
+  obras:["🏗️","Obras",[["obras","🏗️","Obras","Legajos, contratos y adicionales"],["bitacora","📒","Bitácora","Días trabajados y fotos"],["jornales","👷","Jornales","Personas por obra y día"],["presupuestos","📐","Precios y presupuestos","Lista de precios y calculadora"],["posibles","🌱","Posibles clientes","Contactos, presupuestos y carpetas"],["stock","📦","Stock de materiales","Por obra y galpón"],["seguridad","🦺","Cascos, chalecos y otros","Lo que dejamos en cada obra"]],[["newobra","🏗️","Obra"]]],
   personal:["👥","Personal",[["planilla","🧾","Planilla de sueldos","Días, adelantos y botón Pagar"],["sueldos","🧾","Sueldos","Planillas y pagos"],["jornales","👷","Jornales","Personas por obra y día"],["encargados","🦺","Encargados","Accesos y obras a cargo"],["sueldos|emp","🪪","Empleados","Fichas, jornal y sueldo fijo"]],[["newenc","🦺","Encargado"]]],
   empresa:["🏢","Empresa",[["empresa","🏢","Gastos, herramientas y vehículos","Galpón y gastos generales"],["fijos","📌","Gastos fijos","Alquiler, seguros, impuestos y más"],["clientes","🤝","Clientes","Fichas y legajos"],["proveedores","🚚","Proveedores","Contactos y compras"]],[["newcli","🤝","Cliente"],["newprov","🚚","Proveedor"],["newherr","🛠️","Herramienta"]]],
   admin:["⚙️","Administración",[["@users","👥","Usuarios y contraseñas","Crear, cambiar y compartir accesos"],["@cfg","⚙️","Ajustes","Precios, jornal y saldos"],["@pack","📥","Importar datos","Archivos .json"],["@backup","💾","Copia de seguridad","Descargar todo"],["@link","🔗","Link de la app","Compartir por WhatsApp o copiar"]]]};
@@ -4027,13 +4027,14 @@ function hojaPresMS(p){const k=calcMS(p),logo=(document.querySelector("img.logo"
 /* ---------- stock de materiales ---------- */
 const UNI_STK=["bolsas","unidades","barras","m³","m²","metros","kg","litros","rollos","paquetes","placas","latas"];
 const OBRA_GALPON="_empresa";
-function stockDe(obra){const M={};for(const e of (S.stock||[]).filter(x=>x.obra===obra)){const k=nrmTxt(e.material)+"|"+(e.unidad||"");const r=M[k]||(M[k]={material:e.material,unidad:e.unidad||"",cant:0,ult:"",movs:[]});r.cant+=+e.cant||0;r.movs.push(e);if((e.fecha||"")>r.ult)r.ult=e.fecha}
+function stockDe(obra,seg){const M={};for(const e of (S.stock||[]).filter(x=>x.obra===obra&&(x.grupo==="seg")===!!seg)){const k=nrmTxt(e.material)+"|"+(e.unidad||"");const r=M[k]||(M[k]={material:e.material,unidad:e.unidad||"",cant:0,ult:"",movs:[]});r.cant+=+e.cant||0;r.movs.push(e);if((e.fecha||"")>r.ult)r.ult=e.fecha}
   return Object.values(M).sort((a,b)=>a.material.localeCompare(b.material))}
 const nomObraStk=id=>id===OBRA_GALPON?"Galpón":obraNombre(id);
 function obrasStock(){const L=isEnc()?obrasCargo().filter(o=>!o.id.startsWith("_")):sortObras(S.obras).filter(o=>!o.id.startsWith("_")&&o.estado!=="Terminada");return isEnc()?L:[{id:OBRA_GALPON,nombre:"Galpón"},...L]}
-function stockResumenHtml(obra){if(S.sinStock)return "";const L=stockDe(obra).filter(x=>Math.abs(x.cant)>0.0001);
+function stockResumenHtml(obra){if(S.sinStock)return "";const L=stockDe(obra).filter(x=>Math.abs(x.cant)>0.0001);const SG=segDe(obra);
   return `<section class="card"><div class="row between"><h3>📦 Stock de materiales (${L.length})</h3><button class="btn sm" data-go-stock="${esc(obra)}">Ver stock</button></div>
-  ${L.length?`<div class="note" style="margin:4px 0 0">${L.slice(0,6).map(x=>`${esc(x.material)}: <b>${fmtCant(x.cant)} ${esc(x.unidad)}</b>`).join(" · ")}${L.length>6?" …":""}</div>`:`<div class="note" style="margin:4px 0 0">Sin stock cargado.</div>`}</section>`}
+  ${L.length?`<div class="note" style="margin:4px 0 0">${L.slice(0,6).map(x=>`${esc(x.material)}: <b>${fmtCant(x.cant)} ${esc(x.unidad)}</b>`).join(" · ")}${L.length>6?" …":""}</div>`:`<div class="note" style="margin:4px 0 0">Sin stock cargado.</div>`}
+  ${SG.length?`<div class="note" style="margin:4px 0 0">🦺 ${SG.map(x=>`<b>${fmtCant(x.cant)}</b> ${esc(x.material.toLowerCase())}`).join(" · ")}</div>`:""}</section>`}
 const fmtCant=n=>(Math.round(n*100)/100).toLocaleString("es-AR");
 document.addEventListener("click",ev=>{const b=ev.target.closest&&ev.target.closest("[data-go-stock]");if(!b)return;S.filt.stobra=b.dataset.goStock;location.hash="stock"});
 function vStock(){
@@ -4042,10 +4043,11 @@ function vStock(){
   const ob=OB.some(o=>o.id===S.filt.stobra)?S.filt.stobra:OB[0].id;const L=stockDe(ob);const q=nrmTxt(S.filt.stq||"");
   const V=q?L.filter(x=>nrmTxt(x.material).includes(q)):L;
   const hist=(S.stock||[]).filter(e=>e.obra===ob).sort((a,b)=>(b.fecha||"").localeCompare(a.fecha||"")||(b.creado||0)-(a.creado||0)).slice(0,30);
-  const TIP={compra:"🛒 Compra",entrada:"➕ Entrada",uso:"➖ Usado",pase:"⇄ Pase",ajuste:"✏️ Ajuste"};
+  const TIP={compra:"🛒 Compra",entrada:"➕ Entrada",uso:"➖ Usado",pase:"⇄ Pase",ajuste:"✏️ Ajuste","seg-deja":"🦺 Dejamos","seg-retira":"↩ Retiramos"};
   return `<div class="row between"><h2>📦 Stock de materiales</h2></div>
   <div class="two"><label class="f">Obra<select id="st_ob">${OB.map(o=>`<option value="${esc(o.id)}" ${o.id===ob?"selected":""}>${esc(o.nombre)}</option>`).join("")}</select></label>
   <label class="f">Buscar material<input id="st_q" value="${esc(S.filt.stq||"")}" placeholder="Ej: cemento"></label></div>
+  ${segCardHtml(ob)}
   <div class="row" style="gap:6px;flex-wrap:wrap"><button class="btn pri sm" data-stk="uso">➖ Usado en obra</button>${isEnc()?"":`<button class="btn sm" data-stk="entrada">➕ Entrada</button><button class="btn sm" data-stk="pase">⇄ Pasar a otra obra</button>`}</div>
   ${isEnc()?"":`<p class="note" style="margin:0">Las compras se suman solas cuando cargás un gasto de <b>Materiales</b> en Caja y tildás “Sumar al stock”.</p>`}
   <div class="list">${V.map(x=>`<div class="item" style="cursor:default;grid-template-columns:minmax(0,1fr) auto;align-items:center"><span><span class="t">${esc(x.material)}</span><br><span class="s">Último movimiento: ${esc(fdate(x.ult))}</span></span>
@@ -4055,9 +4057,10 @@ function bindStock(V){
   const so=V.querySelector("#st_ob");if(so)so.onchange=()=>{S.filt.stobra=so.value;render()};
   const sq=V.querySelector("#st_q");if(sq)sq.oninput=()=>{S.filt.stq=sq.value;const pos=sq.selectionStart;render();const n=$("#st_q");if(n){n.focus();try{n.setSelectionRange(pos,pos)}catch(_){}}};
   V.querySelectorAll("[data-stk]").forEach(b=>b.onclick=()=>openStockMov(b.dataset.stk,$("#st_ob").value,b.dataset.mat,b.dataset.uni));
+  V.querySelectorAll("[data-seg]").forEach(b=>b.onclick=()=>openSegMov(b.dataset.seg,$("#st_ob").value));
 }
 function openStockMov(tipo,obra,mat,uni){
-  const mats=[...new Set((S.stock||[]).map(e=>e.material))].sort();const tit={uso:"➖ Material usado en obra",entrada:"➕ Entrada de material",pase:"⇄ Pasar material a otra obra"}[tipo];
+  const mats=[...new Set((S.stock||[]).filter(e=>e.grupo!=="seg").map(e=>e.material))].sort();const tit={uso:"➖ Material usado en obra",entrada:"➕ Entrada de material",pase:"⇄ Pasar material a otra obra"}[tipo];
   const dest=obrasStock().filter(o=>o.id!==obra);
   openSheet(`<form id="fst" style="display:flex;flex-direction:column;gap:12px">${sheetHead(tit+" · "+nomObraStk(obra))}
     <label class="f">Material<input id="st_m" list="stMats" value="${esc(mat||"")}" required placeholder="Ej: cemento"><datalist id="stMats">${mats.map(x=>`<option value="${esc(x)}">`).join("")}</datalist></label>
@@ -4077,12 +4080,69 @@ function openStockMov(tipo,obra,mat,uni){
         else await db.collection("stock").doc(id).set({...base,obra,cant:tipo==="uso"?-c:c,tipo});
         closeSheet();toast("Stock actualizado")}catch(e){toast(errMsg(e))}};
   })}
+/* ---------- cascos, chalecos y otros dejados en obra ---------- */
+const SEG_FIJOS=[["Cascos","⛑️"],["Chalecos","🦺"]];
+function segDe(obra){const L=stockDe(obra,true).filter(x=>Math.abs(x.cant)>0.0001);
+  return L.sort((a,b)=>{const ia=SEG_FIJOS.findIndex(f=>nrmTxt(f[0])===nrmTxt(a.material)),ib=SEG_FIJOS.findIndex(f=>nrmTxt(f[0])===nrmTxt(b.material));return (ia<0?9:ia)-(ib<0?9:ib)||a.material.localeCompare(b.material)})}
+const segIcono=m=>{const f=SEG_FIJOS.find(f=>nrmTxt(f[0])===nrmTxt(m));return f?f[1]+" ":""};
+function segCardHtml(ob){const L=segDe(ob);
+  return `<section class="card"><h3>🦺 Lo que dejamos en la obra</h3>
+  ${L.length?`<div class="list" style="margin-top:8px">${L.map(x=>{const u=x.movs.slice().sort((a,b)=>(b.fecha||"").localeCompare(a.fecha||"")||(b.creado||0)-(a.creado||0))[0]||{};
+    return `<div class="item" style="cursor:default"><span class="t">${segIcono(x.material)}${esc(x.material)}</span><span class="m" style="font-size:18px;${x.cant<0?"color:var(--bad)":""}">${fmtCant(x.cant)}</span><span class="s">Último: ${esc(fdate(u.fecha||x.ult))}${u.quien||u.porNombre?" · "+esc(u.quien||u.porNombre):""}</span></div>`}).join("")}</div>`:`<div class="note" style="margin:6px 0 0">Todavía no se cargó nada en ${esc(nomObraStk(ob))}.</div>`}
+  <div class="row" style="margin-top:10px"><button class="btn pri" data-seg="deja">＋ Dejamos en obra</button>${L.length?`<button class="btn" data-seg="retira">↩ Retiramos</button>`:""}</div></section>`}
+function openSegMov(tipo,obra){
+  const ret=tipo==="retira";const L=segDe(obra);
+  const otrosNom=[...new Set((S.stock||[]).filter(e=>e.grupo==="seg").map(e=>e.material).filter(m=>!SEG_FIJOS.some(f=>nrmTxt(f[0])===nrmTxt(m))))].sort();
+  const dest=ret?(isEnc()?[]:obrasStock().filter(o=>o.id!==obra)):[];
+  const step=(m,ic)=>`<div class="item" style="cursor:default;border:1px solid var(--line);border-radius:10px;align-items:center"><span class="t">${ic} ${esc(m)}</span><span class="row" style="grid-row:1;grid-column:2;gap:8px;flex-wrap:nowrap"><button type="button" class="btn" data-sgm="-1" style="width:44px;height:44px;font-size:20px;padding:0">−</button><input data-sgc="${esc(m)}" inputmode="numeric" value="0" style="width:52px;text-align:center;font-size:20px;font-weight:700;border:0;background:none;color:var(--ink)"><button type="button" class="btn" data-sgm="1" style="width:44px;height:44px;font-size:20px;padding:0">+</button></span></div>`;
+  const otrosRet=ret?L.filter(x=>!SEG_FIJOS.some(f=>nrmTxt(f[0])===nrmTxt(x.material))):[];
+  openSheet(`<form id="fsg" style="display:flex;flex-direction:column;gap:12px">${sheetHead((ret?"↩ Retiramos de obra · ":"🦺 Dejamos en obra · ")+nomObraStk(obra))}
+    ${SEG_FIJOS.map(f=>step(f[0],f[1])).join("")}
+    ${otrosRet.map(x=>step(x.material,"")).join("")}
+    <div id="sg_otros" style="display:flex;flex-direction:column;gap:8px"></div>
+    <datalist id="sgOtros">${otrosNom.map(x=>`<option value="${esc(x)}">`).join("")}</datalist>
+    <button type="button" class="btn sm" id="sg_add" style="align-self:flex-start">＋ Agregar otra cosa</button>
+    ${ret&&dest.length?`<label class="f">¿A dónde van?<select id="sg_d"><option value="">No se pasan a otra obra (rotos, perdidos o se los llevó alguien)</option>${dest.map(o=>`<option value="${esc(o.id)}" ${o.id===OBRA_GALPON?"selected":""}>${esc(o.nombre)}</option>`).join("")}</select></label>`:""}
+    <div class="two"><label class="f">Fecha<input type="date" id="sg_f" value="${hoy()}"></label><label class="f">${ret?"Quién los retiró":"Quién los dejó"}<input id="sg_q" value="${esc((S.perfil&&S.perfil.nombre)||"")}"></label></div>
+    <label class="f">Nota (opcional)<input id="sg_n" placeholder="${ret?"Ej: terminó la cuadrilla":"Ej: para la cuadrilla nueva"}"></label>
+    <button class="btn pri" type="submit">Guardar</button></form>`,sh=>{
+    sh.querySelector("[data-close]").onclick=closeSheet;
+    const wire=root=>root.querySelectorAll("[data-sgm]").forEach(b=>b.onclick=()=>{const i=b.parentElement.querySelector("input");i.value=Math.max(0,(num(i.value)||0)+(+b.dataset.sgm))});
+    wire(sh);
+    $("#sg_add").onclick=()=>{const d=document.createElement("div");d.className="row";d.style.cssText="gap:6px;flex-wrap:nowrap";
+      d.innerHTML=`<label class="f" style="flex:2">Otra cosa<input data-sgo="m" list="sgOtros" placeholder="Ej: extintor"></label><label class="f" style="width:80px">Cant.<input data-sgo="c" inputmode="numeric" value="1"></label>`;$("#sg_otros").appendChild(d);d.querySelector("input").focus()};
+    $("#fsg").onsubmit=async ev=>{ev.preventDefault();
+      const items=[...sh.querySelectorAll("[data-sgc]")].map(i=>({material:i.dataset.sgc,cant:num(i.value)||0}));
+      for(const r of $("#sg_otros").children){const m=r.querySelector('[data-sgo="m"]').value.trim(),c=num(r.querySelector('[data-sgo="c"]').value)||0;if(m&&c)items.push({material:m.charAt(0).toUpperCase()+m.slice(1),cant:c})}
+      const V=items.filter(x=>x.cant>0);if(!V.length)return toast("Poné al menos una cantidad");
+      if(ret){const falta=V.filter(x=>{const d=L.find(y=>nrmTxt(y.material)===nrmTxt(x.material));return !d||d.cant<x.cant});
+        if(falta.length&&!confirm(`En ${nomObraStk(obra)} figuran menos de lo que querés retirar (${falta.map(x=>x.material).join(", ")}). ¿Guardar igual?`))return}
+      const d=ret&&$("#sg_d")?$("#sg_d").value:"";
+      const base={unidad:"unidades",grupo:"seg",fecha:$("#sg_f").value,quien:$("#sg_q").value.trim(),nota:$("#sg_n").value.trim(),porNombre:(S.perfil&&S.perfil.nombre)||"",creado:Date.now()};
+      try{const id="sg"+Date.now();
+        for(const [i,x] of V.entries()){
+          await db.collection("stock").doc(id+"_"+i).set({...base,obra,material:x.material,cant:ret?-x.cant:x.cant,tipo:ret?"seg-retira":"seg-deja",nota:((d?"A "+nomObraStk(d)+". ":"")+base.nota).trim()});
+          if(d)await db.collection("stock").doc(id+"_"+i+"b").set({...base,obra:d,material:x.material,cant:x.cant,tipo:"seg-deja",nota:("Desde "+nomObraStk(obra)+". "+base.nota).trim()})}
+        closeSheet();toast("Guardado")}catch(e){toast(errMsg(e))}};
+  })}
+function vSeguridad(){
+  if(S.sinStock)return `<h2>🦺 Lo que dejamos en obras</h2><div class="card">Falta activar el stock en la base de datos.</div>`;
+  const OB=obrasStock();const filas=OB.map(o=>{const L=segDe(o.id);const g=m=>{const x=L.find(y=>nrmTxt(y.material)===nrmTxt(m));return x?x.cant:0};
+    return {o,cas:g("Cascos"),cha:g("Chalecos"),otros:L.filter(x=>!SEG_FIJOS.some(f=>nrmTxt(f[0])===nrmTxt(x.material))),L}});
+  const tot=k=>filas.reduce((a,f)=>a+f[k],0),totO=filas.reduce((a,f)=>a+f.otros.reduce((b,x)=>b+x.cant,0),0);
+  const c=n=>n?fmtCant(n):"–";
+  return `<h2>🦺 Lo que dejamos en obras</h2>
+  <p class="note" style="margin:0">Cascos, chalecos y otras cosas que quedan en cada obra. Tocá una obra para ver el detalle o cargar.</p>
+  <div class="card" style="padding:6px 10px;overflow-x:auto"><table style="width:100%;border-collapse:collapse;font-size:14px">
+  <tr>${["Obra","Cascos","Chalecos","Otros"].map((h,i)=>`<th style="padding:8px 6px;font-size:12px;color:var(--muted);text-transform:uppercase;text-align:${i?"right":"left"};border-bottom:1px solid var(--line)">${h}</th>`).join("")}</tr>
+  ${filas.map(f=>`<tr data-go-stock="${esc(f.o.id)}" style="cursor:pointer"><td style="padding:9px 6px;border-bottom:1px solid var(--line)">${esc(f.o.nombre)}${f.otros.length?`<br><span class="note">${f.otros.map(x=>esc(x.material)+" "+fmtCant(x.cant)).join(" · ")}</span>`:""}</td>${[c(f.cas),c(f.cha),c(f.otros.reduce((b,x)=>b+x.cant,0))].map(v=>`<td style="padding:9px 6px;text-align:right;border-bottom:1px solid var(--line)">${v}</td>`).join("")}</tr>`).join("")}
+  <tr><td style="padding:9px 6px"><b>Total</b></td><td style="padding:9px 6px;text-align:right"><b>${c(tot("cas"))}</b></td><td style="padding:9px 6px;text-align:right"><b>${c(tot("cha"))}</b></td><td style="padding:9px 6px;text-align:right"><b>${c(totO)}</b></td></tr></table></div>`}
 function stockFormInit(){const W=$("#wStock");if(!W)return;
   const upd=()=>{const t=(document.querySelector("#segTipo [aria-pressed=true]")||{}).dataset;const tipo=t&&(t.t||t.v||t.tipo);const cat=$("#m_cat")?$("#m_cat").value:"";
     W.style.display=(cat==="Materiales"&&(!tipo||tipo==="egreso"))?"flex":"none"};
   const row=()=>{const d=document.createElement("div");d.dataset.srow=1;d.className="row";d.style.cssText="gap:6px;flex-wrap:wrap";
     d.innerHTML=`<input data-k="mat" list="stMatsMov" placeholder="Material (ej: cemento)" style="flex:2;min-width:140px"><input data-k="cant" inputmode="decimal" placeholder="Cant." style="width:80px"><select data-k="uni" style="width:110px">${UNI_STK.map(u=>`<option>${u}</option>`).join("")}</select>`;$("#m_stkRows").appendChild(d)};
-  if(!$("#stMatsMov")){const dl=document.createElement("datalist");dl.id="stMatsMov";dl.innerHTML=[...new Set((S.stock||[]).map(e=>e.material))].map(x=>`<option value="${esc(x)}">`).join("");document.body.appendChild(dl)}
+  if(!$("#stMatsMov")){const dl=document.createElement("datalist");dl.id="stMatsMov";dl.innerHTML=[...new Set((S.stock||[]).filter(e=>e.grupo!=="seg").map(e=>e.material))].map(x=>`<option value="${esc(x)}">`).join("");document.body.appendChild(dl)}
   $("#m_stk").onchange=()=>{const on=$("#m_stk").checked;$("#m_stkRows").style.display=on?"flex":"none";$("#m_stkAdd").style.display=on?"":"none";if(on&&!$("#m_stkRows").children.length)row()};
   $("#m_stkAdd").onclick=row;
   if($("#m_cat"))$("#m_cat").addEventListener("change",upd);
