@@ -152,7 +152,7 @@ function saldoObra(o,r){const ad=adicDe(o);if(!o.contratoUsd&&!ad.usd&&!ad.ars)r
 const aUsd=n=>{const b=num(S.cfg.cotizacion);return b?"≈ "+fmtU(Math.round(n/b)):""};
 
 /* ---------- navegación ---------- */
-const VERSION="14/12 10:06";
+const VERSION="14/12 10:09";
 const VIEWS=["tarjetas","usd","fede","portada","inicio","cierre","empresa","sueldos","legajo","clientes","cliente","proveedores","proveedor","caja","jornales","bitacora","obras","presupuestos","buscar","encargados","proyeccion","agenda","sec-inicio","sec-dinero","sec-obras","sec-personal","sec-empresa","sec-admin","ms","msd","general","pronto","stock","posibles","posible","fijos","planilla","seguridad"];
 const VIEWS_ENC=["portada","inicio","caja","cierre","jornales","bitacora","agenda","stock"];
 const isEnc=()=>S.rol==="encargado";
@@ -2969,7 +2969,7 @@ function bindPlanilla(V){if(!puedeSue())return;const P=plActual();
   V.querySelectorAll("[data-plrdel]").forEach(b=>b.onclick=async()=>{leerExtras();const r=P.recibido[+b.dataset.plrdel];
     if(r&&r.movId){if(!confirm(`¿Borrar el pase de ${r.de} por ${fmt(r.monto)}? Se saca de las dos cajas.`))return;try{await db.collection("movimientos").doc(r.movId).delete()}catch(e){return toast(errMsg(e))}}
     P.recibido.splice(+b.dataset.plrdel,1);await plPersist(P,true);render()});
-  V.querySelectorAll("[data-plpag]").forEach(b=>b.onclick=()=>{leerExtras();plPagar(P,+b.dataset.plpag)});
+  V.querySelectorAll("[data-plpag]").forEach(b=>b.onclick=()=>{if(P.estado==="cerrada")return toast(isAdmin()?"Para cambiarla, tocá “Editar semana”":"La semana ya está cerrada");leerExtras();plPagar(P,+b.dataset.plpag)});
   V.querySelectorAll("[data-plcaja]").forEach(b=>b.onclick=()=>{S.plCajaAdm=b.dataset.plcaja;S.pl=null;render()});
   const pa=$("#pl_pagall");if(pa)pa.onclick=()=>{leerExtras();plPagarTodos(P)};
   const ad=$("#pl_adel");if(ad)ad.onclick=()=>{leerExtras();openPlAdelanto(P)};
@@ -3023,7 +3023,7 @@ function openPlFila(P,i){const f=P.filas[i],fijo=f.tipo==="fijo",emp=S.emp.find(
     ${pagado?`<div class="banner">✓ Ya está pagado: <b>${fmt(f.pagado)}</b> desde la caja ${esc(cajaAnt)} (${f.forma==="transferencia"?"transferencia":"efectivo"}). Podés cambiar lo que quieras: <b>se corrige el gasto en la caja</b>, no hace falta desmarcar.</div>`:""}
     ${fijo?`<div class="f" style="display:flex;flex-direction:column;gap:6px;font-size:13px;font-weight:600;color:var(--muted)">¿Cada cuánto se le paga?<div class="chips" id="pf_per" style="margin:0;flex-wrap:wrap">${PL_PER.map(([v,l])=>`<button type="button" class="chip" data-per="${v}" aria-pressed="${(f.periodo||"semanal")===v}">${l}</button>`).join("")}</div></div>`:""}
     <div class="two">${fijo?`<label class="f"><span id="pf_fijl">Sueldo por ${PL_POR[f.periodo||"semanal"]}</span><input id="pf_fijo" inputmode="decimal" value="${f.fijo||""}"></label>`:`<label class="f">Días<input id="pf_dias" inputmode="decimal" value="${f.dias||""}"></label><label class="f">Jornal<input id="pf_jor" inputmode="decimal" value="${f.jornal||""}"></label>`}</div>
-    ${emp&&isAdmin()?`<label class="row" style="gap:8px;align-items:flex-start;font-size:13px"><input type="checkbox" id="pf_ficha" style="width:20px;height:20px;flex:none"><span><b>Usar este ${fijo?"sueldo":"jornal"} desde ahora</b> (se guarda en su ficha: hoy tiene ${fmt(fijo?emp.sueldoFijo:emp.jornal)}${fijo?" por "+PL_POR[emp.periodo||"semanal"]:"/día"}). Si no lo tildás, vale solo para esta semana.</span></label>`:""}
+    ${emp&&isAdmin()?`<label style="display:flex;gap:8px;align-items:flex-start;font-size:13px"><input type="checkbox" id="pf_ficha" style="width:20px;height:20px;flex:none"><span><b>Usar este ${fijo?"sueldo":"jornal"} desde ahora</b> (se guarda en su ficha: hoy tiene ${fmt(fijo?emp.sueldoFijo:emp.jornal)}${fijo?" por "+PL_POR[emp.periodo||"semanal"]:"/día"}). Si no lo tildás, vale solo para esta semana.</span></label>`:""}
     <div class="two"><label class="f">Adelantos<input id="pf_ade" inputmode="decimal" value="${f.adelanto||""}" placeholder="0"></label>
     <label class="f">Ajuste (+ o −)<input id="pf_aju" inputmode="decimal" value="${f.ajuste||""}" placeholder="0"></label>
     <label class="f">Forma de pago<select id="pf_forma">${PL_FORMAS.map(([v,l])=>`<option value="${v}" ${f.forma===v?"selected":""}>${l}</option>`).join("")}</select></label>
@@ -3075,12 +3075,12 @@ function openPlSumar(P){const ya=new Set(P.filas.map(f=>f.empId));const libres=[
       <label class="f"><span id="ps_ml">Jornal</span><input id="ps_monto" inputmode="decimal"></label></div>
     <div class="two"><label class="f" id="ps_wd">Días<input id="ps_dias" inputmode="decimal" placeholder="0"></label>
       <label class="f" id="ps_wo">Obra<select id="ps_obra"><option value="">Sin obra</option>${sortObras(S.obras).filter(o=>!o.id.startsWith("_")&&o.estado!=="Terminada").map(o=>`<option value="${esc(o.id)}">${esc(o.nombre)}</option>`).join("")}</select></label></div>
-    ${isAdmin()?`<label class="row" id="ps_wg" style="gap:8px;align-items:flex-start;font-size:13px"><input type="checkbox" id="ps_guardar" style="width:20px;height:20px;flex:none"><span><b>Dejarlo en Empleados</b> para que aparezca las próximas semanas. Si no lo tildás, aparece solo en esta semana.</span></label>`:""}
+    ${isAdmin()?`<label id="ps_wg" style="display:flex;gap:8px;align-items:flex-start;font-size:13px"><input type="checkbox" id="ps_guardar" style="width:20px;height:20px;flex:none"><span><b>Dejarlo en Empleados</b> para que aparezca las próximas semanas. Si no lo tildás, aparece solo en esta semana.</span></label>`:""}
     <button class="btn pri" type="submit">Sumar</button></form>`,sh=>{
     sh.querySelector("[data-close]").onclick=closeSheet;
     const upd=()=>{sh.querySelectorAll("[data-modo]").forEach(x=>x.setAttribute("aria-pressed",x.dataset.modo===modo));sh.querySelectorAll("[data-tipo]").forEach(x=>x.setAttribute("aria-pressed",x.dataset.tipo===tipo));
       const e=S.emp.find(x=>x.id===$("#ps_emp").value),fj=modo==="nuevo"?tipo==="fijo":!!(e&&e.tipo==="fijo");
-      $("#ps_wl").style.display=modo==="lista"?"":"none";$("#ps_wn").style.display=modo==="nuevo"?"flex":"none";const g=$("#ps_wg");if(g)g.style.display=modo==="nuevo"?"":"none";
+      $("#ps_wl").style.display=modo==="lista"?"":"none";$("#ps_wn").style.display=modo==="nuevo"?"flex":"none";const g=$("#ps_wg");if(g)g.style.display=modo==="nuevo"?"flex":"none";
       $("#ps_ml").textContent=tipo==="fijo"?"Sueldo de esta semana":"Jornal";$("#ps_wd").style.display=fj?"none":"";$("#ps_wo").style.display=fj?"none":""};
     sh.querySelectorAll("[data-modo]").forEach(b=>b.onclick=()=>{modo=b.dataset.modo;upd()});sh.querySelectorAll("[data-tipo]").forEach(b=>b.onclick=()=>{tipo=b.dataset.tipo;upd()});
     $("#ps_emp").onchange=()=>{const e=S.emp.find(x=>x.id===$("#ps_emp").value);if(e&&e.obraHabitual)$("#ps_obra").value=e.obraHabitual;upd()};upd();
