@@ -255,7 +255,7 @@ function vCaja(){
     let sign=m.tipo==="ingreso"?1:-1; if(pase&&cRef!=="Todas")sign=m.cajaDestino===cRef?1:-1;
     const cb=m.tipo==="cambio",mv=m.tipo==="mover";
     const t=mv?`${esc(m.cuentaDe||"Efectivo")} → ${esc(m.cuentaA||"Efectivo")}`:cb?`Cambio US$ ${fmtN(m.usd)} → pesos`:pase?`Pase ${esc(m.caja)} → ${esc(m.cajaDestino)}`:esc(m.detalle||m.categoria||"Movimiento");
-    const s=mv?`${esc(m.caja)} · movimiento entre cuentas${m.comision?` · comisión ${fmt(m.comision)}`:""}${m.detalle?" · "+esc(m.detalle):""}`:cb?`${esc(m.caja)} · a ${fmt(m.cotizacion||m.monto/m.usd)} por dólar${m.detalle?" · "+esc(m.detalle):""}`:pase?esc(m.detalle||""):`${esc(m.caja)} · ${esc(obraNombre(m.obra))}${m.categoria?" · "+esc(m.categoria):""}${m.usd&&!esUsd(m)?" · "+fmtU(m.usd)+(m.cotizacion?" a "+fmt(m.cotizacion):"")+(m.lugarCambio?" ("+esc(m.lugarCambio)+")":""):""}`;
+    const s=mv?`${esc(m.caja)} · movimiento entre cuentas${m.comision?` · comisión ${fmt(m.comision)}`:""}${m.detalle?" · "+esc(m.detalle):""}`:cb?`${esc(m.caja)} · a ${fmt(m.cotizacion||m.monto/m.usd)} por dólar${m.detalle?" · "+esc(m.detalle):""}`:pase?esc(m.detalle||"")+(m.comprobante?" · 📎":""):`${esc(m.caja)} · ${esc(obraNombre(m.obra))}${m.categoria?" · "+esc(m.categoria):""}${m.usd&&!esUsd(m)?" · "+fmtU(m.usd)+(m.cotizacion?" a "+fmt(m.cotizacion):"")+(m.lugarCambio?" ("+esc(m.lugarCambio)+")":""):""}`;
     const ctTxt=!mv&&(m.cuenta&&m.cuenta!=="Efectivo"||m.cuentaDest&&m.cuentaDest!=="Efectivo")?` · ${esc(m.cuenta&&m.cuenta!=="Efectivo"?m.cuenta:"")}${m.cuentaDest&&m.cuentaDest!=="Efectivo"?" → "+esc(m.cuentaDest):""}`:"";
     const tcTxt=m.pago==="tarjeta"?` · 💳 ${esc(m.tarjeta||"Tarjeta")}${+m.cuotas>1?" en "+m.cuotas+" cuotas":""} (no sale de la caja)`:"";
     const montoTxt=mv?`<span class="note">${fmt(m.monto)}</span>`:m.pago==="tarjeta"?`<span class="note">💳 ${fmt(m.monto)}</span>`:cb?`+ ${fmt(m.monto)}<br><span class="note">− ${fmtU(m.usd)}</span>`:esUsd(m)?`${pase&&cRef==="Todas"?"":sign>0?"+ ":"− "}${fmtU(m.usd)}`:`${pase&&cRef==="Todas"?"":sign>0?"+ ":"− "}${fmt(m.monto)}`;
@@ -1136,7 +1136,11 @@ function openMov(m,preset){
     <div class="seg" id="segMon" style="max-width:280px">${[["ARS","En pesos"],["USD","En dólares"]].map(([v,l])=>`<button type="button" data-mon="${v}" aria-pressed="${st.mon===v}">${l}</button>`).join("")}</div>
     <div class="two"><label class="f">Fecha<input type="date" id="m_fecha" value="${esc(m.fecha)}" required></label>
       <label class="f"><span id="lblCaja">Caja</span><select id="m_caja" ${isEnc()?"disabled":""}>${(CAJAS.includes(m.caja)?CAJAS:[m.caja,...CAJAS]).map(c=>`<option ${m.caja===c?"selected":""}>${esc(c)}</option>`).join("")}</select></label></div>
-    ${ingDeOn?`<label class="f" id="wIngDe">¿De dónde vino la plata?<select id="m_ingDe">${ING_DE.map(([v,l])=>`<option value="${esc(v)}" ${(e?encIngCaja:"Numa")===v?"selected":""}>${esc(l)}</option>`).join("")}</select><span class="note" id="m_ingDeInfo" style="font-weight:400"></span></label>`:""}
+    ${ingDeOn?`<label class="f" id="wIngDe">¿De dónde vino la plata?<select id="m_ingDe">${ING_DE.map(([v,l])=>`<option value="${esc(v)}" ${(e?encIngCaja:"Numa")===v?"selected":""}>${esc(l)}</option>`).join("")}</select><span class="note" id="m_ingDeInfo" style="font-weight:400"></span></label>
+    <div class="f" id="wComp" style="display:none;flex-direction:column;gap:6px;font-size:13px;font-weight:600;color:var(--muted)">📎 Comprobante del pase (obligatorio)
+      <label class="btn sm" style="cursor:pointer;align-self:flex-start">📷 Sacar foto o subir archivo<input type="file" id="m_comp" accept="image/*,application/pdf" style="display:none"></label>
+      <span class="note" id="m_compInfo" style="font-weight:400;margin:0">${m.comprobante?"Ya tiene comprobante. Si subís otro, se reemplaza.":"Foto de la transferencia o del recibo de la plata."}</span></div>`:""}
+    ${e&&m.comprobante?`<button type="button" class="btn" id="m_compVer">📎 Ver comprobante</button>`:""}
     ${isEnc()&&!e&&m.pagoDe?`<label class="f" id="wPagoDe">¿Con qué plata lo pagaste?<select id="m_pagoDe"><option value="">De mi caja (${esc(S.perfil.caja)})</option><option value="Numa">Me la dio Numa</option><option value="Federico">Me la dio Federico</option></select></label>`:""}
     <div class="two" id="wCuenta"><label class="f"><span id="lblCuenta">Cuenta</span><select id="m_cuenta"></select></label><label class="f" id="wCuentaA"><span id="lblCuentaA">A la cuenta</span><select id="m_cuentaA"></select></label>
       <label class="f" id="wComi">Comisión que cobraron<input id="m_comi" inputmode="decimal" placeholder="Ej: 60000 o 3%" value="${esc(m.comision||"")}"></label></div>
@@ -1213,7 +1217,7 @@ function openMov(m,preset){
       sh.querySelectorAll("#segMon button").forEach(b=>b.setAttribute("aria-pressed",b.dataset.mon===st.mon));
       $("#segMon").style.display=cb||tc||isEnc()?"none":"";$("#wUsd").style.display=legacyUsd&&st.mon!=="USD"?"":"none";if(st.mon==="USD")st.enUsd=false;
       $("#wDest").style.display=p?"":"none";if($("#wProv"))$("#wProv").style.display=st.tipo==="egreso"?"":"none";const ingOn=!!$("#m_ingDe")&&st.tipo==="ingreso"&&(isEnc()||$("#m_caja").value===miCaja),ingC=ingOn&&$("#m_ingDe").value;$("#wObra").style.display=p||cb||ingC?"none":"flex";
-      if($("#wIngDe")){$("#wIngDe").style.display=ingOn?"":"none";$("#m_ingDeInfo").textContent=ingC?`Entra a tu caja (${miCaja}) y se descuenta solo de la caja ${ingC}.`:"";if(ingC)$("#wCuenta").style.display="none"}if($("#wPagoDe"))$("#wPagoDe").style.display=st.tipo==="egreso"?"":"none";
+      if($("#wIngDe")){$("#wIngDe").style.display=ingOn?"":"none";$("#m_ingDeInfo").textContent=ingC?`Entra a tu caja (${miCaja}) y se descuenta solo de la caja ${ingC}.`:"";$("#wComp").style.display=ingC?"flex":"none";if(ingC)$("#wCuenta").style.display="none"}if($("#wPagoDe"))$("#wPagoDe").style.display=st.tipo==="egreso"?"":"none";
       $("#wEmp").style.display=st.tipo==="egreso"&&$("#m_cat").value==="Adelantos de empleados"&&S.emp.length?"":"none";$("#lblCaja").textContent=p?"De la caja":"Caja";
       $("#wUsdF").style.display=st.enUsd&&!cb&&!usd?"grid":"none";$("#wUsdRef").style.display=st.tipo==="ingreso"&&!usd&&!st.enUsd&&!isEnc()&&!ingC?"":"none";$("#m_monto").readOnly=false;
       const soloCambio=st.tipo==="cambio";
@@ -1237,6 +1241,9 @@ function openMov(m,preset){
       el.style.display="none"}
     $("#m_usdx").addEventListener("input",usdInfo);$("#m_monto").addEventListener("input",usdInfo);$("#m_caja").addEventListener("change",usdInfo);
     $("#m_cat").addEventListener("change",upd);
+    const comp={f:null};
+    if($("#m_comp"))$("#m_comp").onchange=ev=>{const f=ev.target.files[0];if(!f)return;comp.f=f;$("#m_compInfo").textContent="✅ "+f.name};
+    if($("#m_compVer"))$("#m_compVer").onclick=async()=>{const u=(await urlsFotos([m.comprobante]))[m.comprobante];if(u)window.open(u,"_blank");else toast("No se pudo abrir el comprobante")};
     if($("#m_ingDe")){$("#m_ingDe").addEventListener("change",upd);$("#m_caja").addEventListener("change",upd)}
     if(isEnc()&&!["egreso","ingreso"].includes(st.tipo))st.tipo="egreso";
     $("#m_enusd").onchange=ev=>{st.enUsd=ev.target.checked;upd();calc()};
@@ -1254,7 +1261,7 @@ function openMov(m,preset){
       else if(st.tipo==="mover"){if(!monto)return toast("Falta el monto");if($("#m_cuenta").value===$("#m_cuentaA").value)return toast("Elegí dos cuentas distintas")}
       else if(!monto)return toast("Falta el monto");
       const d={fecha:$("#m_fecha").value,tipo:st.tipo,caja:$("#m_caja").value,monto,detalle:$("#m_det").value.trim(),creado:m.creado};
-      for(const k of ["reciboNro","remitoNro","remitoA","remitoDoc","remitoForma","remitoItems","origen"])if(m[k]!=null&&m[k]!=="")d[k]=m[k];
+      for(const k of ["reciboNro","remitoNro","remitoA","remitoDoc","remitoForma","remitoItems","origen","comprobante"])if(m[k]!=null&&m[k]!=="")d[k]=m[k];
       if(st.tipo==="egreso"&&st.pago==="tarjeta"&&!isEnc()){d.pago="tarjeta";d.tarjeta=$("#m_tarj").value;d.cuotas=Math.max(1,parseInt($("#m_cuotas").value)||1);d.mesPrimerResumen=$("#m_mes1").value||sigMes(d.fecha.slice(0,7));d.caja=duenoTarjeta(d.tarjeta)}
       else if(e&&m.pago==="tarjeta"){d.pago=null;d.tarjeta=null;d.cuotas=null;d.mesPrimerResumen=null}
       if(usdMode){d.moneda="USD";d.usd=ux;const r=ultimoCambio(d.caja,d.fecha);d.cotizacion=r?r.cot:num(S.cfg.cotizacion);d.cotRef=r?"ultimo cambio":"blue"}
@@ -1264,7 +1271,13 @@ function openMov(m,preset){
         d.comision=/%$/.test(ct)?m2(monto*num(ct.replace("%",""))/100):num(ct);d.categoria="Movimiento entre cuentas";d.obra="_empresa"}
       else if(conCtas){if($("#m_cuenta").parentElement.style.display!=="none")d.cuenta=$("#m_cuenta").value;if(st.tipo==="pase"&&$("#wCuentaA").style.display!=="none")d.cuentaDest=$("#m_cuentaA").value}
       const ingCaja=$("#wIngDe")&&$("#wIngDe").style.display!=="none"?$("#m_ingDe").value:"";
-      if(ingCaja){d.tipo="pase";d.caja=ingCaja;d.cajaDestino=miCaja;d.cargadoPor=(S.perfil&&S.perfil.nombre)||"encargado";delete d.cuenta;if(!d.detalle)d.detalle=(ingCaja==="General"?"Plata de la caja General":"Plata que me dio "+ingCaja)}
+      if(ingCaja){d.tipo="pase";d.caja=ingCaja;d.cajaDestino=miCaja;d.cargadoPor=(S.perfil&&S.perfil.nombre)||"encargado";delete d.cuenta;if(!d.detalle)d.detalle=(ingCaja==="General"?"Plata de la caja General":"Plata que me dio "+ingCaja);
+        if(!comp.f&&!m.comprobante)return toast("Subí el comprobante del pase (foto o PDF)");
+        if(comp.f){const pdf=/pdf$/i.test(comp.f.type)||/\.pdf$/i.test(comp.f.name);let bl=comp.f;if(!pdf){try{bl=await achicarFoto(comp.f)}catch(_){return toast("No se pudo leer la foto del comprobante")}}
+          const path=`comprobantes/${miCaja}/${Date.now()}_pase_${d.fecha}.${pdf?"pdf":"jpg"}`;toast("Subiendo comprobante…");
+          const {error}=await sb.storage.from("legajos").upload(path,bl,{contentType:pdf?"application/pdf":"image/jpeg",upsert:false});
+          if(error)return toast("No se pudo subir el comprobante. Probá de nuevo.");d.comprobante=path}
+        else d.comprobante=m.comprobante}
       else if(st.tipo==="pase"){d.cajaDestino=$("#m_dest").value;if(d.cajaDestino===d.caja)return toast("Elegí dos cajas distintas")}
       else if(st.tipo==="cambio"||st.tipo==="mover"){}
       else{d.categoria=$("#m_cat").value;
