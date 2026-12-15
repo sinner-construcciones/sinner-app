@@ -447,7 +447,7 @@ const vehs=()=>S.inv.filter(esVeh).sort((a,b)=>(a.nombre||"").localeCompare(b.no
 const RUBROS=[["Materiales",/^materiales$/i],["Mano de obra y subcontratos",/mano de obra/i],["Equipos y servicios de obra",/equipos y servicios/i],["Combustible y traslados",/combustible|gasoil|nafta|vi[aá]tic|peaje/i],["Vehículos",/^veh[ií]culos$|mantenimiento veh/i],
   ["Herramientas",/herramient/i],["Sueldos y jornales",/^sueldos|adelanto|jornales de la semana/i],["Comida de empleados",/comida empleados/i],["Alojamiento de empleados",/vivienda empleados|alojamiento empleados/i],["Gastos de empleados",/gastos de empleados|empleados \(general\)/i],
   ["Impuestos y trámites",/impuestos/i],["Bancos y comisiones",/bancos|comisiones/i],["Oficina y empresa",/oficina|alquiler|gastos de empresa/i],["Retiros",/retiros|personal federico/i]];
-function rubroDe(m){const c=m.categoria||"";
+function rubroDe(m){const c=m.categoria||"";if(m.obra==="_oficina")return "Oficina y empresa";
   if(/gastos de empleados|empleados \(general\)/i.test(c)){const t=typeof tipoGastoEmp==="function"?tipoGastoEmp(m):null;return t==="vivienda"?"Vivienda de empleados":t==="otros"?"Gastos de empleados (otros)":"Comida de empleados"}
   for(const [n,re] of RUBROS)if(re.test(c))return n;if(/vi[aá]tic|peaje/i.test(m.detalle||""))return "Viáticos y peajes";
   if(/^pagos$/i.test(c))return "Pagos a terceros (máquinas, subcontratos)";if(/tarjeta/i.test(c))return "Tarjeta de crédito";if(/a cobrar/i.test(c))return "A cobrar";return "Varios"}
@@ -1029,20 +1029,21 @@ function sheetHead(t){return `<div class="row between"><h2 style="font-size:19px
 function obraOpts(sel,extra){const enc=isEnc();return `<optgroup label="Obras">${sortObras(S.obras).filter(o=>!enc||o.estado!=="Terminada"||o.id===sel).map(o=>`<option value="${esc(o.id)}" ${sel===o.id?"selected":""}>${esc(o.nombre)}${o.estado==="Terminada"?" (terminada)":""}</option>`).join("")}</optgroup>`+
   (extra?`<optgroup label="Sin obra">${SIN_OBRA.filter(o=>!enc||o.id==="_empresa").map(o=>`<option value="${o.id}" ${sel===o.id?"selected":""}>${o.nombre}</option>`).join("")}</optgroup>`:"")}
 /* ---------- categorías de gastos por destino ---------- */
-const DESTINOS=[["obra","🏗️ Una obra"],["empresa","🏢 Empresa"],["sueldos","👷 Sueldos"],["federico","👤 Federico"],["numa","👤 Numa"],["unidad","🚜 Otra unidad"]];
+const DESTINOS=[["obra","🏗️ Una obra"],["empresa","🏢 Empresa"],["oficina","🖇️ Oficina"],["sueldos","👷 Sueldos"],["federico","👤 Federico"],["numa","👤 Numa"],["unidad","🚜 Otra unidad"]];
 const CATS_BASE={
   obra:["Materiales","Mano de obra y subcontratos","Equipos y servicios de obra","Herramientas","Combustible y traslados","Comida empleados","Alojamiento empleados","Adelantos de empleados","Otros de obra"],
-  empresa:["Alquiler y servicios","Vehículos","Impuestos y trámites","Galpón y herramientas","Oficina y limpieza","Empleados (general)","Adelantos de empleados","Bancos y comisiones","Otros"],
+  empresa:["Alquiler y servicios","Vehículos","Impuestos y trámites","Galpón y herramientas","Empleados (general)","Adelantos de empleados","Bancos y comisiones","Otros"],
+  oficina:["Librería y papelería","Limpieza","Computación e impresora","Internet y teléfono","Cafetería","Alquiler y servicios de oficina","Otros de oficina"],
   sueldos:["Jornales de la semana","Sueldos fijos","Adelantos de empleados"],
   federico:["Personal Federico"],numa:["Retiros Numa"]};
 CATS_BASE.unidad=CATS_BASE.empresa;
 const CATS_ING=["Pago recibido","Reintegro","Varios"];
 const UNIDADES_OBRA=["_suelo","_inmo","_mkt"];
-function destDe(obra){if(!obra)return "obra";if(obra==="_empresa"||obra==="_oficina")return "empresa";if(obra==="_sueldos"||obra==="_jornales")return "sueldos";
+function destDe(obra){if(!obra)return "obra";if(obra==="_empresa")return "empresa";if(obra==="_oficina")return "oficina";if(obra==="_sueldos"||obra==="_jornales")return "sueldos";
   if(obra==="_federico")return "federico";if(obra==="_numa")return "numa";if(UNIDADES_OBRA.includes(obra))return "unidad";return "obra"}
 const catsDe=dst=>[...CATS_BASE[dst]||[],...(((S.cfg.catsExtra||{})[dst==="unidad"?"empresa":dst])||[])];
 /* a qué "obra" va según destino y categoría */
-function obraDeDestino(dst,cat,sel){if(dst==="obra"||dst==="unidad")return sel;if(dst==="empresa")return cat==="Oficina y limpieza"?"_oficina":cat==="Adelantos de empleados"?"_jornales":"_empresa";
+function obraDeDestino(dst,cat,sel){if(dst==="obra"||dst==="unidad")return sel;if(dst==="oficina")return "_oficina";if(dst==="empresa")return cat==="Oficina y limpieza"?"_oficina":cat==="Adelantos de empleados"?"_jornales":"_empresa";
   if(dst==="sueldos")return cat==="Sueldos fijos"?"_sueldos":"_jornales";return "_"+dst}
 async function agregarCategoria(dst,nombre){const k=dst==="unidad"?"empresa":dst;nombre=nombre.trim().replace(/\s+/g," ");if(!nombre)return false;
   if(catsDe(dst).some(c=>norm(c)===norm(nombre)))return true;
@@ -1084,7 +1085,7 @@ document.addEventListener("change",async ev=>{const s=ev.target;if(!(s instanceo
 function catNueva(m){const c=m.categoria||"",o=m.obra||"",d=(m.detalle||"").toLowerCase(),dst=destDe(o),enObra=dst==="obra";
   const has=re=>re.test(d);
   if(["Personal Federico","Retiros Numa","Sueldos fijos","Adelantos de empleados","Diferencia de caja","A cobrar","Pago de tarjeta","Pago a dueño de máquinas"].includes(c))return c;
-  if(CATS_BASE.obra.includes(c)||CATS_BASE.empresa.includes(c)||CATS_BASE.sueldos.includes(c))return c;
+  if(c==="Oficina y limpieza"||CATS_BASE.oficina.includes(c)||CATS_BASE.obra.includes(c)||CATS_BASE.empresa.includes(c)||CATS_BASE.sueldos.includes(c))return c;
   if(c==="Sueldos")return o==="_sueldos"?"Sueldos fijos":"Jornales de la semana";
   if(/^comisiones/i.test(c))return "Bancos y comisiones";
   if(c==="Materiales")return enObra?"Materiales":"Galpón y herramientas";
