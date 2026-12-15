@@ -197,7 +197,7 @@ function render(){
 /* ---------- vistas ---------- */
 function vInicio(){
   const mes=hoy().slice(0,7), hoyS=hoy();
-  const mm=S.movs.filter(m=>(m.fecha||"").startsWith(mes)&&m.tipo!=="pase");
+  const mm=S.movs.filter(m=>(m.fecha||"").startsWith(mes)&&m.tipo!=="pase"&&!esFedePers(m));
   const ing=mm.filter(m=>m.tipo==="ingreso").reduce((a,m)=>a+(+m.monto||0),0);
   const egr=mm.filter(m=>m.tipo==="egreso").reduce((a,m)=>a+(+m.monto||0),0);
   const jm=S.jorn.filter(j=>(j.fecha||"").startsWith(mes));
@@ -434,7 +434,7 @@ function cotTabla(){
 }
 
 /* ---------- empresa: gastos e inventario ---------- */
-const EMP_IDS=["_empresa","_oficina","_sueldos","_federico","_numa"];
+const EMP_IDS=["_empresa","_oficina","_sueldos","_numa"]; /* los personales de Federico van a su propia pantalla (Caja de Federico) */
 const EST_INV=["Bueno","Regular","Para reparar","Roto","Perdido"];
 const ubicNombre=u=>!u||u==="galpon"?"Depósito / Galpón":u==="persona"?"Prestada":obraNombre(u);
 const esVeh=i=>i&&i.clase==="vehiculo";
@@ -464,7 +464,7 @@ function selMes(){const f=S.filt;const meses=[...new Set(S.movs.map(m=>(m.fecha|
   return `<label class="f" style="flex:1;min-width:160px">Mes<select id="mesSel"><option value="todo" ${f.mes==="todo"?"selected":""}>Todos</option>${meses.map(m=>`<option value="${m}" ${f.mes===m?"selected":""}>${esc(mlabel(m))}</option>`).join("")}</select></label>`}
 function vEmpResumen(){
   const mes=S.filt.mes,enMes=m=>mes==="todo"||(m.fecha||"").startsWith(mes);
-  const eg=S.movs.filter(m=>m.tipo==="egreso"&&enMes(m)),ing=S.movs.filter(m=>m.tipo==="ingreso"&&enMes(m)&&!/cambio/i.test(m.categoria||""));
+  const eg=S.movs.filter(m=>m.tipo==="egreso"&&enMes(m)&&!esFedePers(m)),ing=S.movs.filter(m=>m.tipo==="ingreso"&&enMes(m)&&!/cambio/i.test(m.categoria||"")&&!esFedePers(m));
   const totE=eg.reduce((a,m)=>a+(+m.monto||0),0),totI=ing.reduce((a,m)=>a+(+m.monto||0),0);
   const jm=S.jorn.filter(j=>mes==="todo"||(j.fecha||"").startsWith(mes)),jc=jm.reduce((a,j)=>a+(+j.cantidad||0),0);
   const porR={};for(const m of eg){const r=rubroDe(m);porR[r]=(porR[r]||0)+(+m.monto||0)}
@@ -566,7 +566,7 @@ function vEmpGastos(){
   const porT={},porC={};for(const m of L){porT[m.obra]=(porT[m.obra]||0)+(+m.monto||0);const c=m.categoria||"Varios";porC[c]=(porC[c]||0)+(+m.monto||0)}
   let html="",last="";for(const m of L){if(m.fecha!==last){html+=`<div class="day">${esc(dlabel(m.fecha))}</div>`;last=m.fecha}
     html+=`<button class="item" data-edit-mov="${esc(m.id)}"><span class="t">${esc(m.detalle||m.categoria)}</span><span class="s">${esc(obraNombre(m.obra))} · ${esc(m.categoria||"")} · Caja ${esc(m.caja)}</span><span class="m">− ${fmt(m.monto)}</span></button>`}
-  return `<p class="note" style="margin:0">Gastos que no son de una obra: galpón, herramientas que quedan en la empresa, oficina, sueldos fijos y gastos personales de Federico. Se cargan como un movimiento de caja eligiendo en “Obra” una opción de “Sin obra”.</p>
+  return `<p class="note" style="margin:0">Gastos que no son de una obra: galpón, herramientas que quedan en la empresa, oficina y sueldos fijos (los gastos personales de Federico están en Dinero → Caja de Federico). Se cargan como un movimiento de caja eligiendo en “Obra” una opción de “Sin obra”.</p>
   <div class="row between"><label class="f" style="flex:1;min-width:160px">Mes<select id="mesSel"><option value="todo" ${mes==="todo"?"selected":""}>Todos</option>${meses.map(m=>`<option value="${m}" ${mes===m?"selected":""}>${esc(mlabel(m))}</option>`).join("")}</select></label>
   <div class="stat card" style="padding:8px 12px"><div class="lbl">Total</div><div class="num neg">${fmt(tot)}</div></div></div>
   ${L.length?`<section class="card"><h3 style="margin-bottom:8px">Por tipo</h3><table><tbody>${Object.entries(porT).sort((a,b)=>b[1]-a[1]).map(([k,v])=>`<tr><td>${esc(obraNombre(k))}</td><td>${fmt(v)}</td></tr>`).join("")}</tbody></table>
@@ -1021,6 +1021,8 @@ function sheetHead(t){return `<div class="row between"><h2 style="font-size:19px
 function obraOpts(sel,extra){const enc=isEnc();return `<optgroup label="Obras">${sortObras(S.obras).filter(o=>!enc||o.estado!=="Terminada"||o.id===sel).map(o=>`<option value="${esc(o.id)}" ${sel===o.id?"selected":""}>${esc(o.nombre)}${o.estado==="Terminada"?" (terminada)":""}</option>`).join("")}</optgroup>`+
   (extra?`<optgroup label="Sin obra">${SIN_OBRA.filter(o=>!enc||o.id==="_empresa").map(o=>`<option value="${o.id}" ${sel===o.id?"selected":""}>${o.nombre}</option>`).join("")}</optgroup>`:"")}
 /* ---------- categorías de gastos por destino ---------- */
+const DESTINOS_ING=[["obra","🏗️ Obra u otro"],["federico","👤 Federico (personal)"]];
+const RUBROS_FEDE_ING=["Alquileres","Venta de algo personal","Préstamo o devolución","Honorarios o sueldo","Otros"];
 const DESTINOS=[["obra","🏗️ Una obra"],["empresa","🏢 Empresa"],["sueldos","👷 Sueldos"],["federico","👤 Federico"],["numa","👤 Numa"],["unidad","🚜 Otra unidad"]];
 const CATS_BASE={
   obra:["Materiales","Mano de obra y subcontratos","Equipos y servicios de obra","Herramientas","Combustible y traslados","Comida empleados","Alojamiento empleados","Adelantos de empleados","Otros de obra"],
@@ -1158,6 +1160,7 @@ function openMov(m,preset){
       <div class="f" id="wDestino" style="display:flex;flex-direction:column;gap:6px;font-size:13px;font-weight:600;color:var(--muted)">¿Para qué es?<div class="chips" id="segDest" style="margin:0;flex-wrap:wrap"></div></div>
       <label class="f" id="wObraSel"><span id="lblObra">Obra</span><select id="m_obra"><option value="">Elegí…</option>${obraOpts(m.obra,true)}</select></label>
       <label class="f" id="wRubP">Gasto personal de Federico: ¿de qué?<select id="m_rubp">${RUBROS_FEDE.map(r=>`<option ${m.rubroPersonal===r?"selected":""}>${esc(r)}</option>`).join("")}</select></label>
+      <label class="f" id="wRubPI">Ingreso personal de Federico: ¿de qué?<select id="m_rubpi">${RUBROS_FEDE_ING.map(r=>`<option ${m.rubroPersonal===r?"selected":""}>${esc(r)}</option>`).join("")}</select><span class="note" style="font-weight:400">No suma a ninguna obra ni a los números de la empresa. Sí entra a la caja que elijas.</span></label>
       <div class="f" id="wCat" style="display:flex;flex-direction:column;gap:6px;font-size:13px;font-weight:600;color:var(--muted)"><span id="lblCat">¿Qué se pagó?</span>
         <div class="row" style="gap:6px;flex-wrap:nowrap"><select id="m_cat" style="flex:1"><option>${esc(m.categoria||"")}</option></select>${isEnc()?"":`<button type="button" class="btn sm" id="m_catNew" title="Agregar una categoría que no está">+ Nueva</button>`}</div>
         <div class="row" id="m_catNewRow" style="gap:6px;flex-wrap:nowrap;display:none"><input id="m_catNewT" placeholder="Nombre de la categoría nueva" style="flex:1;font-weight:400"><button type="button" class="btn sm pri" id="m_catNewOk">Agregar</button></div></div>
@@ -1176,21 +1179,23 @@ function openMov(m,preset){
     wireCommon(sh,"movimientos",m.id);
     st.dest=destDe(m.obra);st._k="";
     const pintarDest=()=>{const eg=st.tipo==="egreso",enc=isEnc();
-      const D=DESTINOS.filter(([k])=>enc?["obra","empresa"].includes(k):true);if(!D.some(x=>x[0]===st.dest))st.dest="obra";
-      $("#wDestino").style.display=eg?"flex":"none";
+      const D=eg?DESTINOS.filter(([k])=>enc?["obra","empresa"].includes(k):true):enc?[]:DESTINOS_ING;if(!D.some(x=>x[0]===st.dest))st.dest="obra";
+      const fedI=!eg&&st.dest==="federico";
+      $("#wDestino").style.display=D.length?"flex":"none";
       $("#segDest").innerHTML=D.map(([k,l])=>`<button type="button" class="chip" data-dest="${k}" aria-pressed="${st.dest===k}">${l}</button>`).join("");
       sh.querySelectorAll("[data-dest]").forEach(b=>b.onclick=()=>{st.dest=b.dataset.dest;upd()});
-      const k=st.tipo+"|"+(eg?st.dest:"");if(k===st._k)return;st._k=k;
+      const k=st.tipo+"|"+st.dest;if(k===st._k)return;st._k=k;
       const ob=$("#m_obra"),obPrev=ob.value||m.obra||"";
-      if(!eg){ob.innerHTML=`<option value="">Elegí…</option>${obraOpts(obPrev,true)}`;$("#wObraSel").style.display="";$("#lblObra").textContent="Obra"}
+      if(fedI){$("#wObraSel").style.display="none"}
+      else if(!eg){ob.innerHTML=`<option value="">Elegí…</option>${obraOpts(obPrev==="_federico"?"":obPrev,true)}`;$("#wObraSel").style.display="";$("#lblObra").textContent="Obra"}
       else if(st.dest==="obra"){const ok=S.obras.some(o=>o.id===obPrev);ob.innerHTML=`<option value="">Elegí…</option>${obraOpts(ok?obPrev:"",false)}`;$("#wObraSel").style.display="";$("#lblObra").textContent="¿Qué obra?"}
       else if(st.dest==="unidad"){ob.innerHTML=SIN_OBRA.filter(o=>UNIDADES_OBRA.includes(o.id)).map(o=>`<option value="${o.id}" ${o.id===obPrev?"selected":""}>${o.nombre}</option>`).join("");$("#wObraSel").style.display="";$("#lblObra").textContent="¿Qué unidad?"}
       else{$("#wObraSel").style.display="none"}
       const prev=$("#m_cat").value||m.categoria||"";
-      let L=eg?catsDe(st.dest):[...CATS_ING];
+      let L=eg?catsDe(st.dest):fedI?["Personal Federico"]:[...CATS_ING];
       if(e&&prev&&!L.includes(prev)&&prev===m.categoria&&destDe(m.obra)===(eg?st.dest:destDe(m.obra))&&m.tipo===st.tipo)L=[prev,...L];
       $("#m_cat").innerHTML=L.map(c=>`<option ${c===prev?"selected":""}>${esc(c)}</option>`).join("");
-      const uno=eg&&(st.dest==="federico"||st.dest==="numa");$("#wCat").style.display=uno?"none":"flex";
+      const uno=fedI||eg&&(st.dest==="federico"||st.dest==="numa");$("#wCat").style.display=uno?"none":"flex";
       $("#lblCat").textContent=eg?"¿Qué se pagó?":"Categoría";if($("#m_catNew"))$("#m_catNew").style.display=eg?"":"none";
       setTimeout(()=>$("#m_cat")&&$("#m_cat").dispatchEvent(new Event("change")),0)};
     const nw=$("#m_catNew");if(nw){nw.onclick=()=>{const r=$("#m_catNewRow");r.style.display=r.style.display==="none"?"flex":"none";if(r.style.display==="flex")$("#m_catNewT").focus()};
@@ -1225,8 +1230,9 @@ function openMov(m,preset){
       $("#wMonto").style.display=usd?"none":"";$("#lblMonto").textContent=soloCambio?"Pesos que te dieron":st.tipo==="mover"?"Pesos que pasaste":"Monto en pesos";usdInfo();
       if($("#wRem"))$("#wRem").style.display=st.tipo==="egreso"?"":"none";
       $("#wVeh").style.display=st.tipo==="egreso"&&vehs().length&&/combustible|mantenimiento veh|vi[aá]tic|veh[ií]culo/i.test($("#m_cat").value)?"":"none";
-      $("#wRubP").style.display=st.tipo==="egreso"&&st.dest==="federico"?"":"none"};
-    $("#m_obra").addEventListener("change",()=>{if($("#m_obra").value==="_federico")$("#m_cat").value="Personal Federico";upd()});
+      $("#wRubP").style.display=st.tipo==="egreso"&&st.dest==="federico"?"":"none";
+      const fedIng=st.tipo==="ingreso"&&st.dest==="federico"&&!isEnc();$("#wRubPI").style.display=fedIng?"":"none";if(fedIng)$("#wUsdRef").style.display="none"};
+    $("#m_obra").addEventListener("change",()=>{if($("#m_obra").value==="_federico"){if(st.tipo==="ingreso"&&!isEnc())st.dest="federico";else $("#m_cat").value="Personal Federico"}upd()});
     sh.querySelectorAll("#segTipo button").forEach(b=>b.onclick=()=>{st.tipo=b.dataset.t;upd()});
     sh.querySelectorAll("#segMon button").forEach(b=>b.onclick=()=>{st.mon=b.dataset.mon;upd()});
     sh.querySelectorAll("#segPago button").forEach(b=>b.onclick=()=>{st.pago=b.dataset.pago;upd()});
@@ -1282,8 +1288,9 @@ function openMov(m,preset){
       else if(st.tipo==="cambio"||st.tipo==="mover"){}
       else{d.categoria=$("#m_cat").value;
         if(st.tipo==="egreso"){if((st.dest==="obra"||st.dest==="unidad")&&!$("#m_obra").value)return toast("Elegí la obra");d.obra=obraDeDestino(st.dest,d.categoria,$("#m_obra").value)}
-        else d.obra=$("#m_obra").value;
+        else d.obra=st.dest==="federico"&&!isEnc()?"_federico":$("#m_obra").value;
         if(!d.obra)return toast("Elegí la obra (o “Sin obra”)");
+        if(d.obra==="_federico"&&d.tipo==="ingreso"){d.categoria="Personal Federico";d.rubroPersonal=$("#m_rubpi").value}
         if(d.categoria==="Personal Federico"&&d.tipo==="egreso")d.obra="_federico";
         if(d.obra==="_federico"&&d.tipo==="egreso"){d.categoria="Personal Federico";d.rubroPersonal=$("#m_rubp").value}}
       if(usdMode&&legacyUsd){d.cotizacion=d.cotizacion;d.lugarCambio=null;d.cotizacionBlue=null}
@@ -2712,6 +2719,9 @@ function bindProd(V){V.querySelectorAll("[data-prod]").forEach(b=>b.onclick=()=>
 /* ---------- caja y gastos personales de Federico ---------- */
 const RUBROS_FEDE=["Casa","Familia","Auto particular","Tarjeta personal","Salud","Comida y salidas","Impuestos y servicios","Retiro en efectivo","Otros"];
 const esPersonalFede=m=>m.tipo==="egreso"&&(m.obra==="_federico"||m.categoria==="Personal Federico");
+/* plata personal de Federico (gasto o ingreso): mueve la caja pero no suma a obras ni a los números de la empresa */
+const esIngPersFede=m=>m.tipo==="ingreso"&&m.obra==="_federico";
+const esFedePers=m=>esPersonalFede(m)||esIngPersFede(m);
 function grupoSalida(m){if(esPersonalFede(m))return "Gastos personales";if(m.obra&&m.obra.startsWith("_"))return "Empresa";return "Obras"}
 function vFede(){
   if(!isAdmin())return `<div class="empty">Solo administración.</div>`;
@@ -2721,30 +2731,36 @@ function vFede(){
   const M=S.movs.filter(enMes);
   const entr=M.filter(m=>(m.tipo==="ingreso"&&m.caja===C)||(m.tipo==="pase"&&m.cajaDestino===C));
   const sal=M.filter(m=>(m.tipo==="egreso"&&m.caja===C&&m.pago!=="tarjeta")||(m.tipo==="pase"&&m.caja===C)||(m.tipo==="pagoTarjeta"&&m.caja===C));
-  const pers=M.filter(esPersonalFede);
+  const pers=M.filter(esPersonalFede),persI=M.filter(esIngPersFede);
   const sum=L=>L.reduce((a,m)=>a+(+m.monto||0),0);
-  const gE={},gS={},gP={};
-  for(const m of entr){const k=m.tipo==="pase"?"Pases desde caja "+m.caja:(m.obra&&!m.obra.startsWith("_")?"Cobros de obras":"Otras entradas");(gE[k]=gE[k]||[]).push(m)}
+  const gE={},gS={},gP={},gPI={};
+  for(const m of persI){const k=m.rubroPersonal||"Sin clasificar";(gPI[k]=gPI[k]||[]).push(m)}
+  for(const m of entr){const k=m.tipo==="pase"?"Pases desde caja "+m.caja:esIngPersFede(m)?"Ingresos personales":(m.obra&&!m.obra.startsWith("_")?"Cobros de obras":"Otras entradas");(gE[k]=gE[k]||[]).push(m)}
   for(const m of sal){const k=m.tipo==="pase"?"Pases a otras cajas":grupoSalida(m);(gS[k]=gS[k]||[]).push(m)}
   for(const m of pers){const k=m.rubroPersonal||"Sin clasificar";(gP[k]=gP[k]||[]).push(m)}
-  const otrasCajas=pers.filter(m=>m.caja!==C);
+  const otrasCajas=pers.filter(m=>m.caja!==C),otrasCajasI=persI.filter(m=>m.caja!==C);
   const item=m=>`<button class="item" data-edit-mov="${esc(m.id)}"><span class="t">${esc(m.detalle||m.categoria||"")}</span><span class="s">${esc(fdate(m.fecha))} · ${m.tipo==="pase"?`${esc(m.caja)} → ${esc(m.cajaDestino)}`:esc(obraNombre(m.obra))+(m.rubroPersonal?" · "+esc(m.rubroPersonal):"")} · Caja ${esc(m.caja)}</span><span class="m">${fmt(m.monto)}</span></button>`;
   const grupos=(G,signo)=>Object.entries(G).sort((a,b)=>sum(b[1])-sum(a[1])).map(([k,L])=>`<details class="grpd"><summary><span>${esc(k)} <span class="note">(${L.length})</span></span><b class="${signo}">${fmt(sum(L))}</b></summary><div class="list">${L.sort((a,b)=>(b.fecha||"").localeCompare(a.fecha||"")).map(item).join("")}</div></details>`).join("")||`<div class="empty">Nada en este período.</div>`;
-  const te=sum(entr),ts=sum(sal),tp=sum(pers);
+  const te=sum(entr),ts=sum(sal),tp=sum(pers),tpi=sum(persI);
   return `<div class="row between"><h2>Caja y gastos de Federico</h2>
     <label class="f" style="min-width:160px">Mes<select id="fdMes"><option value="todo" ${mes==="todo"?"selected":""}>${desde?"Todo desde "+esc(fdate(desde)):"Todos"}</option>${meses.filter(m=>!desde||m>=desde.slice(0,7)).map(m=>`<option value="${m}" ${mes===m?"selected":""}>${esc(mlabel(m))}</option>`).join("")}</select></label></div>
   <div class="grid"><div class="card stat"><div class="lbl">Saldo hoy en su caja</div><div class="num ${saldoCaja(C)<0?"neg":""}">${fmt(saldoCaja(C))}</div></div>
     <div class="card stat"><div class="lbl">Entró ${mes==="todo"?"":"en el mes"}</div><div class="num pos">${fmt(te)}</div></div>
     <div class="card stat"><div class="lbl">Salió ${mes==="todo"?"":"en el mes"}</div><div class="num neg">${fmt(ts)}</div></div>
+    <div class="card stat"><div class="lbl">Ingresos personales</div><div class="num pos">${fmt(tpi)}</div></div>
     <div class="card stat"><div class="lbl">Gastos personales</div><div class="num neg">${fmt(tp)}</div></div></div>
+  <p class="note" style="margin:0">Los ingresos y gastos personales de Federico mueven la caja donde se cargan, pero no suman a ninguna obra ni a los números de la empresa.</p>
   <section class="card"><h3 style="margin-bottom:6px">Qué entró a la caja de Federico</h3>${grupos(gE,"pos")}</section>
   <section class="card"><h3 style="margin-bottom:6px">En qué salió</h3><p class="note" style="margin:0 0 6px">Obras, empresa, gastos personales y pases a otras cajas. Tocá un grupo para ver cada carga.</p>${grupos(gS,"neg")}</section>
   <section class="card"><h3 style="margin-bottom:6px">Gastos personales de Federico por rubro</h3>
     <p class="note" style="margin:0 0 6px">Cuenta todos sus gastos personales, salgan de su caja o de otra${otrasCajas.length?` (${otrasCajas.length} pagados desde otras cajas: ${fmt(sum(otrasCajas))})`:""}.</p>${grupos(gP,"neg")}</section>
-  <div class="fab"><button class="btn pri" id="fdNew">+ Gasto personal de Federico</button></div>`;
+  <section class="card"><h3 style="margin-bottom:6px">Ingresos personales de Federico</h3>
+    <p class="note" style="margin:0 0 6px">Plata suya que no viene de una obra (alquileres, ventas, préstamos…), entre en su caja o en otra${otrasCajasI.length?` (${otrasCajasI.length} en otras cajas: ${fmt(sum(otrasCajasI))})`:""}.</p>${grupos(gPI,"pos")}</section>
+  <div class="fab" style="gap:8px"><button class="btn" id="fdNewI">+ Ingreso personal</button><button class="btn pri" id="fdNew">+ Gasto personal</button></div>`;
 }
 function bindFede(V){const s=V.querySelector("#fdMes");if(s)s.onchange=()=>{S.filt.fmes=s.value;render()};
   const n=V.querySelector("#fdNew");if(n)n.onclick=()=>openMov(null,{tipo:"egreso",caja:"Federico",obra:"_federico",categoria:"Personal Federico"});
+  const ni=V.querySelector("#fdNewI");if(ni)ni.onclick=()=>openMov(null,{tipo:"ingreso",caja:"Federico",obra:"_federico",categoria:"Personal Federico"});
   V.querySelectorAll("[data-edit-mov]").forEach(b=>b.onclick=()=>openMov(S.movs.find(x=>x.id===b.dataset.editMov)))}
 
 
@@ -3954,7 +3970,7 @@ function vPronto(){const [ic,n]=UNIDADES[unidadActual()];const plan=unidadActual
 function vGeneral(){
   if(isEnc())return `<div class="empty">Solo administración.</div>`;
   const mes=S.filt.genmes||hoy().slice(0,7);const meses=[...new Set([hoy().slice(0,7),...S.movs.map(m=>(m.fecha||"").slice(0,7)).filter(Boolean)])].sort().reverse().slice(0,18);
-  const M=S.movs.filter(m=>(m.fecha||"").startsWith(mes)&&(m.tipo==="ingreso"||m.tipo==="egreso")&&m.pago!=="tarjeta"&&m.obra!=="_federico");
+  const M=S.movs.filter(m=>(m.fecha||"").startsWith(mes)&&(m.tipo==="ingreso"||m.tipo==="egreso")&&m.pago!=="tarjeta"&&!esFedePers(m));
   const T={};for(const k in UNIDADES)T[k]={i:0,e:0};for(const m of M){const u=unidadDe(m);T[u][m.tipo==="ingreso"?"i":"e"]+=valorPesos(m)}
   const ms=balanceMS(mes);let ti=0,te=0;
   return `<div class="row between"><h2>📊 Vista general</h2><select id="gen_mes" style="width:auto">${meses.map(x=>`<option value="${x}" ${x===mes?"selected":""}>${esc(mlabel(x))}</option>`).join("")}</select></div>
