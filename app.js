@@ -259,7 +259,8 @@ function vCaja(){
     const ctTxt=!mv&&(m.cuenta&&m.cuenta!=="Efectivo"||m.cuentaDest&&m.cuentaDest!=="Efectivo")?` · ${esc(m.cuenta&&m.cuenta!=="Efectivo"?m.cuenta:"")}${m.cuentaDest&&m.cuentaDest!=="Efectivo"?" → "+esc(m.cuentaDest):""}`:"";
     const tcTxt=m.pago==="tarjeta"?` · 💳 ${esc(m.tarjeta||"Tarjeta")}${+m.cuotas>1?" en "+m.cuotas+" cuotas":""} (no sale de la caja)`:"";
     const montoTxt=mv?`<span class="note">${fmt(m.monto)}</span>`:m.pago==="tarjeta"?`<span class="note">💳 ${fmt(m.monto)}</span>`:cb?`+ ${fmt(m.monto)}<br><span class="note">− ${fmtU(m.usd)}</span>`:esUsd(m)?`${pase&&cRef==="Todas"?"":sign>0?"+ ":"− "}${fmtU(m.usd)}`:`${pase&&cRef==="Todas"?"":sign>0?"+ ":"− "}${fmt(m.monto)}`;
-    html+=`<button class="item" data-edit-mov="${esc(m.id)}"><span class="t">${t}</span><span class="s">${s}${ctTxt}${tcTxt}</span>
+    const repTxt=m.avisoRepetido&&!isEnc()?` <span class="pill p-warn" style="font-size:11px">⚠️ posible repetido</span>`:"";
+    html+=`<button class="item" data-edit-mov="${esc(m.id)}"><span class="t">${t}</span><span class="s">${s}${ctTxt}${tcTxt}${repTxt}</span>
       <span class="m" style="color:${cb||pase&&cRef==="Todas"?"var(--muted)":sign>0?"var(--good)":"var(--ink)"}">${montoTxt}</span></button>`;
   }
   const enc=isEnc();
@@ -755,9 +756,10 @@ function openAdel(){
     ${footBtns(false)}</form>`,sh=>{
     sh.querySelector("[data-close]").onclick=closeSheet;
     $("#fa").onsubmit=async ev=>{ev.preventDefault();const m=num($("#a_monto").value);if(!m)return toast("Falta el monto");const id=$("#a_emp").value;
-      if(!confirmarDuplicado({fecha:$("#a_fecha").value,tipo:"egreso",caja:$("#a_caja").value,monto:m},null))return;
-      if(await save("movimientos",null,{fecha:$("#a_fecha").value,tipo:"egreso",caja:$("#a_caja").value,obra:"_jornales",categoria:"Adelantos de empleados",monto:m,
-        detalle:"Adelanto "+empNombre(id)+($("#a_nota").value.trim()?" – "+$("#a_nota").value.trim():""),empleadoId:id})){closeSheet();toast("Adelanto cargado")}};
+      const d={fecha:$("#a_fecha").value,tipo:"egreso",caja:$("#a_caja").value,obra:"_jornales",categoria:"Adelantos de empleados",monto:m,
+        detalle:"Adelanto "+empNombre(id)+($("#a_nota").value.trim()?" – "+$("#a_nota").value.trim():""),empleadoId:id};
+      if(!await confirmarDuplicado(d,null))return;
+      if(await save("movimientos",null,d)){closeSheet();toast("Adelanto cargado")}};
   });
 }
 function pagosDe(l){if(!l)return [];if(Array.isArray(l.pagos))return l.pagos;const m=l.movIds||{},o=[];
@@ -1298,7 +1300,7 @@ function openMov(m,preset){
       const rem=!e&&st.tipo==="egreso"&&$("#m_rem")&&$("#m_rem").checked;
       const pd=$("#m_pagoDe");if(pd&&pd.value){d.caja=pd.value;d.cargadoPor=(S.perfil&&S.perfil.nombre)||"encargado";d.detalle=(d.detalle?d.detalle+" ":"")+"(cargado por "+d.cargadoPor+")"}
       const stkRows=!isEnc()&&$("#m_stk")&&$("#m_stk").checked&&d.tipo==="egreso"?[...document.querySelectorAll("#m_stkRows [data-srow]")].map(r=>({material:r.querySelector("[data-k=mat]").value.trim(),cant:num(r.querySelector("[data-k=cant]").value),unidad:r.querySelector("[data-k=uni]").value})).filter(x=>x.material&&x.cant):[];
-      if(!e&&!confirmarDuplicado(d,null))return;
+      if(!e&&!await confirmarDuplicado(d,null))return;
       const nid=await save("movimientos",m.id,d);
       if(nid&&stkRows.length){const mid=typeof nid==="string"?nid:m.id;const ob=d.obra&&!d.obra.startsWith("_")?d.obra:"_empresa";
         try{for(const [i,x] of stkRows.entries())await db.collection("stock").doc("st"+Date.now()+"_"+i).set({obra:ob,material:x.material,unidad:x.unidad,cant:x.cant,tipo:"compra",fecha:d.fecha,movId:mid,nota:d.detalle||"",porNombre:(S.perfil&&S.perfil.nombre)||"",creado:Date.now()});toast("Sumado al stock")}catch(e){toast("El gasto se guardó, pero no se pudo sumar al stock: "+errMsg(e))}}
@@ -2883,10 +2885,27 @@ function revisarPlanilla(R){
       }catch(e){toast(errMsg(e))}};
   })}
 /* ---------- avisos de carga repetida ---------- */
+/* aviso de movimientos repetidos: misma caja y tipo, fecha a 3 días o menos, y monto igual o muy parecido (hasta 4% de diferencia, con la misma obra o categoría) */
 function posiblesDuplicados(d,selfId){const mo=+d.monto||0;if(!mo)return [];const t0=new Date((d.fecha||hoy())+"T12:00").getTime();
-  return S.movs.filter(m=>m.id!==selfId&&m.tipo===d.tipo&&m.caja===d.caja&&(d.tipo!=="pase"||m.cajaDestino===d.cajaDestino)&&Math.abs((+m.monto||0)-mo)<1&&Math.abs(new Date((m.fecha||"")+"T12:00").getTime()-t0)<=3*864e5)}
-function confirmarDuplicado(d,selfId){const L=posiblesDuplicados(d,selfId);if(!L.length)return true;
-  return confirm(`⚠️ Ojo: ya hay ${L.length===1?"un movimiento igual cargado":L.length+" movimientos iguales cargados"}:\n\n${L.slice(0,4).map(m=>`• ${fdate(m.fecha)} · ${m.caja}${m.cajaDestino?" → "+m.cajaDestino:""} · ${fmt(m.monto)} · ${m.detalle||m.categoria||""}`).join("\n")}\n\n¿Es otro distinto y lo querés cargar igual?`)}
+  return S.movs.filter(m=>{if(m.id===selfId||m.tipo!==d.tipo||m.caja!==d.caja)return false;if(d.tipo==="pase"&&m.cajaDestino!==d.cajaDestino)return false;
+    if(Math.abs(new Date((m.fecha||"")+"T12:00").getTime()-t0)>3*864e5)return false;const dif=Math.abs((+m.monto||0)-mo);
+    if(dif<1)return true;return d.tipo!=="pase"&&dif<=mo*0.04&&((d.obra&&m.obra===d.obra)||(d.categoria&&m.categoria===d.categoria))})
+    .sort((a,b)=>Math.abs((+a.monto||0)-mo)-Math.abs((+b.monto||0)-mo))}
+function quienCargo(m){if(m.cargadoPor)return m.cargadoPor;const u=(S.perfiles||[]).find(x=>x.id===m._por);return u?(u.nombre||u.usuario||""):""}
+async function confirmarDuplicado(d,selfId){const L=posiblesDuplicados(d,selfId);if(!L.length)return true;const mo=+d.monto||0;try{await cargarPerfiles()}catch(_){}
+  const igual=L.some(m=>Math.abs((+m.monto||0)-mo)<1);
+  const fila=m=>{const dif=(+m.monto||0)-mo,q=quienCargo(m);return `<div class="item" style="cursor:default;grid-template-columns:1fr auto"><span><span class="t">${esc(m.tipo==="pase"?`Pase ${m.caja} → ${m.cajaDestino}`:m.detalle||m.categoria||"Movimiento")}</span><br><span class="s">${esc(fdate(m.fecha))} · Caja ${esc(m.caja)}${m.tipo==="pase"?"":" · "+esc(obraNombre(m.obra))}${q?" · cargado por "+esc(q):""}</span></span>
+    <span class="m" style="text-align:right"><b>${fmt(m.monto)}</b>${Math.abs(dif)>=1?`<br><span class="note">${fmt(Math.abs(dif))} de diferencia</span>`:`<br><span class="pill p-warn" style="font-size:11px">igual</span>`}</span></div>`};
+  return new Promise(res=>{const bg=document.createElement("div");bg.className="sheet-bg open";bg.style.zIndex=30;bg.style.alignItems="center";
+    bg.innerHTML=`<div class="sheet" role="alertdialog" aria-modal="true" style="border-radius:14px;margin:0 12px;max-width:480px">
+      <h2 style="font-size:19px">⚠️ ¿No estará repetido?</h2>
+      <p style="margin:0">Estás por cargar <b>${fmt(mo)}</b> en la caja <b>${esc(d.caja)}</b>${d.tipo==="pase"?` → <b>${esc(d.cajaDestino)}</b>`:""} del ${esc(fdate(d.fecha))}. Ya hay ${L.length===1?(igual?"uno igual":"uno muy parecido"):L.length+" parecidos"} cargado${L.length===1?"":"s"}:</p>
+      <div class="list">${L.slice(0,4).map(fila).join("")}</div>
+      <p class="note" style="margin:0">Si es el mismo gasto (por ejemplo, ya lo cargaron desde la factura), no lo cargues de nuevo. Si es otro distinto, guardalo igual y administración va a ver que se avisó.</p>
+      <div class="row" style="gap:8px;flex-wrap:wrap;justify-content:flex-end"><button class="btn" type="button" data-dn>No, es el mismo</button><button class="btn pri" type="button" data-dy>Es otro, guardarlo</button></div></div>`;
+    const fin=v=>{bg.remove();if(v)d.avisoRepetido={ids:L.slice(0,4).map(m=>m.id),por:(S.perfil&&S.perfil.nombre)||"",cuando:Date.now()};res(v)};
+    bg.querySelector("[data-dn]").onclick=()=>{fin(false);toast("No se cargó")};bg.querySelector("[data-dy]").onclick=()=>fin(true);
+    bg.addEventListener("click",e=>{if(e.target===bg)fin(false)});document.body.appendChild(bg);bg.querySelector("[data-dn]").focus()})}
 
 /* ---------- planilla de sueldos que arma el encargado (Lucas) ---------- */
 const puedeSue=()=>!isEnc()||!!(S.perfil&&S.perfil.ver_sueldos);
@@ -3043,7 +3062,7 @@ function openPlAdelanto(P){const emps=[...S.emp].filter(e=>e.activo!==false).sor
     $("#fpla").onsubmit=async ev=>{ev.preventDefault();const emp=$("#pa_emp").value,m=num($("#pa_m").value);if(!emp)return toast("Elegí a quién");if(!m)return toast("Falta el monto");
       const nota=$("#pa_n").value.trim(),d={fecha:$("#pa_f").value||hoy(),tipo:"egreso",caja:cj,obra:"_jornales",categoria:"Adelantos de empleados",monto:m,detalle:"Adelanto "+empNombre(emp)+(nota?" – "+nota:""),empleadoId:emp,planillaCaja:P.caja,
         ...(isEnc()&&cj!==P.caja?{cargadoPor:(S.perfil&&S.perfil.nombre)||"encargado"}:{})};
-      if(!confirmarDuplicado(d,null))return;if(await save("movimientos",null,d)){closeSheet();toast("Adelanto cargado");render()}}})}
+      if(!await confirmarDuplicado(d,null))return;if(await save("movimientos",null,d)){closeSheet();toast("Adelanto cargado");render()}}})}
 const PL_POR={semanal:"semana",quincenal:"quincena",mensual:"mes"};
 function openPlFila(P,i){const f=P.filas[i],fijo=f.tipo==="fijo",emp=S.emp.find(x=>x.id===f.empId),pagado=!!f.movId,cajaAnt=f.paga||P.caja;
   openSheet(`<form id="fplf" style="display:flex;flex-direction:column;gap:12px">${sheetHead(f.nombre)}
