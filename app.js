@@ -153,7 +153,7 @@ const aUsd=n=>{const b=num(S.cfg.cotizacion);return b?"≈ "+fmtU(Math.round(n/b
 
 /* ---------- navegación ---------- */
 const VERSION="14/12 20:27";
-const VIEWS=["tarjetas","usd","fede","portada","inicio","cierre","empresa","sueldos","legajo","clientes","cliente","proveedores","proveedor","caja","jornales","bitacora","obras","presupuestos","buscar","encargados","proyeccion","agenda","sec-inicio","sec-dinero","sec-obras","sec-personal","sec-empresa","sec-admin","ms","msd","general","pronto","stock","posibles","posible","fijos","planilla","seguridad"];
+const VIEWS=["tarjetas","usd","fede","portada","inicio","cierre","empresa","sueldos","legajo","clientes","cliente","proveedores","proveedor","contactos","caja","jornales","bitacora","obras","presupuestos","buscar","encargados","proyeccion","agenda","sec-inicio","sec-dinero","sec-obras","sec-personal","sec-empresa","sec-admin","ms","msd","general","pronto","stock","posibles","posible","fijos","planilla","seguridad"];
 const VIEWS_ENC=["portada","inicio","caja","cierre","jornales","bitacora","agenda","stock"];
 const isEnc=()=>S.rol==="encargado";
 /* Tami (usuario tami) es la única que hace copias, importa archivos, maneja usuarios y cambia los ajustes */
@@ -189,7 +189,7 @@ function render(){
   else if(S.stale) top=`<div class="banner">Todavía no se pudo traer la información. Revisá la conexión; lo que ves puede estar desactualizado.</div>`;
   const sc=!enc&&!v.startsWith("sec-")?seccionDe(v):null;
   if(sc)top+=`<button class="btn sm" data-secback="${sc}" style="margin-bottom:6px;width:auto;align-self:flex-start;justify-self:start">‹ ${esc(SECC[sc][1])}</button>`;
-  el.innerHTML = top + ({tarjetas:vTarjetas,fijos:vFijos,planilla:vPlanilla,usd:vUsd,fede:vFede,cierre:vCierre,portada:vPortada,inicio:enc?vInicioEnc:vInicio,caja:vCaja,jornales:vJornales,bitacora:vBitacora,obras:vObras,presupuestos:vPresupuestos,buscar:vBuscar,"sec-inicio":()=>vSeccion("inicio"),"sec-dinero":()=>vSeccion("dinero"),"sec-obras":()=>vSeccion("obras"),"sec-personal":()=>vSeccion("personal"),"sec-empresa":()=>vSeccion("empresa"),"sec-admin":()=>vSeccion("admin"),ms:vMS,msd:vMSD,general:vGeneral,pronto:vPronto,stock:vStock,seguridad:vSeguridad,encargados:vEncargados,proyeccion:vProyeccion,agenda:vAgenda,empresa:vEmpresa,sueldos:vSueldos,legajo:vLegajo,posibles:vPosibles,posible:vPosible,clientes:vClientes,cliente:vCliente,proveedores:vProveedores,proveedor:vProveedor}[v])();
+  el.innerHTML = top + ({tarjetas:vTarjetas,fijos:vFijos,planilla:vPlanilla,usd:vUsd,fede:vFede,cierre:vCierre,portada:vPortada,inicio:enc?vInicioEnc:vInicio,caja:vCaja,jornales:vJornales,bitacora:vBitacora,obras:vObras,presupuestos:vPresupuestos,buscar:vBuscar,"sec-inicio":()=>vSeccion("inicio"),"sec-dinero":()=>vSeccion("dinero"),"sec-obras":()=>vSeccion("obras"),"sec-personal":()=>vSeccion("personal"),"sec-empresa":()=>vSeccion("empresa"),"sec-admin":()=>vSeccion("admin"),ms:vMS,msd:vMSD,general:vGeneral,pronto:vPronto,stock:vStock,seguridad:vSeguridad,encargados:vEncargados,proyeccion:vProyeccion,agenda:vAgenda,empresa:vEmpresa,sueldos:vSueldos,legajo:vLegajo,posibles:vPosibles,posible:vPosible,clientes:vClientes,cliente:vCliente,proveedores:vProveedores,proveedor:vProveedor,contactos:vContactos}[v])();
   bindView(v);
   $("main").scrollTop = render.lastV===v? $("main").scrollTop : 0; render.lastV=v;
 }
@@ -963,10 +963,12 @@ function bindView(v){
   if(v==="cliente")bindCliente();
   if(v==="posibles"||v==="posible")bindPosibles(V);
   if(v==="proveedor")bindProveedor();
+  if(v==="contactos")bindContactos(V);
   V.querySelectorAll("[data-cli]").forEach(b=>b.onclick=e=>{e.preventDefault();S.cliSel=b.dataset.cli;location.hash="cliente"});
-  V.querySelectorAll("[data-prov]").forEach(b=>b.onclick=e=>{e.preventDefault();S.provSel=b.dataset.prov;location.hash="proveedor"});
+  V.querySelectorAll("[data-prov]").forEach(b=>b.onclick=e=>{e.preventDefault();S.provSel=b.dataset.prov;S.provVolver="proveedores";location.hash="proveedor"});
   V.querySelectorAll("[data-new-cli]").forEach(b=>b.onclick=()=>openCliente());
-  V.querySelectorAll("[data-new-prov]").forEach(b=>b.onclick=()=>openProv());
+  V.querySelectorAll("[data-new-prov]").forEach(b=>b.onclick=()=>openProv(null,true));
+  V.querySelectorAll("[data-new-con]").forEach(b=>b.onclick=()=>openProv(null,false));
   const ac=$("#autoCli");if(ac)ac.onclick=crearClientesDesdeObras;
   V.querySelectorAll("[data-edit-mov]").forEach(b=>b.onclick=()=>openMov(S.movs.find(x=>x.id===b.dataset.editMov)));
   V.querySelectorAll("[data-edit-jor]").forEach(b=>b.onclick=()=>openJor(S.jorn.find(x=>x.id===b.dataset.editJor)));
@@ -1164,7 +1166,7 @@ function openMov(m,preset){
     </div>
     <label class="f" id="wEmp" style="display:none">¿A quién se le dio el adelanto?<select id="m_emp"><option value="">Elegí…</option>${[...S.emp].filter(x=>x.activo!==false||x.id===m.empleadoId).sort((a,b)=>a.nombre.localeCompare(b.nombre)).map(x=>`<option value="${esc(x.id)}" ${m.empleadoId===x.id?"selected":""}>${esc(x.nombre)}</option>`).join("")}</select></label>
     <label class="f" id="wVeh">Vehículo<select id="m_veh"><option value="">—</option>${vehs().map(v=>`<option value="${esc(v.id)}" ${m.vehiculo===v.id?"selected":""}>${esc(v.nombre)}${v.patente?" · "+esc(v.patente):""}</option>`).join("")}</select></label>
-    ${S.prov.length?`<label class="f" id="wProv">Proveedor (opcional)<select id="m_prov"><option value="">—</option>${[...S.prov].sort((a,b)=>a.nombre.localeCompare(b.nombre)).map(p=>`<option value="${esc(p.id)}" ${m.proveedorId===p.id?"selected":""}>${esc(p.nombre)}${p.rubro?" · "+esc(p.rubro):""}</option>`).join("")}</select></label>`:""}
+    ${S.prov.length?`<label class="f" id="wProv">¿A quién se le pagó? <span class="note">(contacto o proveedor, opcional)</span><select id="m_prov"><option value="">—</option>${[...S.prov].sort((a,b)=>a.nombre.localeCompare(b.nombre)).map(p=>`<option value="${esc(p.id)}" ${m.proveedorId===p.id?"selected":""}>${esc(p.nombre)}${p.rubro?" · "+esc(p.rubro):""}</option>`).join("")}</select></label>`:""}
     ${isEnc()?"":`<div id="wStock" class="card" style="margin:0;display:none;flex-direction:column;gap:6px"><label style="display:flex;gap:8px;align-items:center;font-weight:600"><input type="checkbox" id="m_stk"> 📦 Sumar al stock de la obra</label><div id="m_stkRows" style="display:none;flex-direction:column;gap:6px"></div><button type="button" class="btn sm" id="m_stkAdd" style="display:none;align-self:flex-start">+ Otro material</button></div>`}
     <label class="f">Detalle<input id="m_det" value="${esc(m.detalle||"")}" placeholder="Ej: 20 bolsas de cemento – Corralón"></label>
     ${!e?`<label class="row" id="wRem" style="font-size:14px;font-weight:600;gap:6px"><input type="checkbox" id="m_rem" ${m.conRemito?"checked":""}> 📄 Generar remito de pago al guardar</label>`:""}
@@ -2106,12 +2108,13 @@ function bindPosibles(V){
 }
 
 /* ---------- proveedores ---------- */
+const esProv=p=>p.esProveedor!==false;
 const pagosProv=p=>S.movs.filter(m=>m.tipo==="egreso"&&m.proveedorId===p.id);
 function ctaProv(p){const fac=(p.facturas||[]).reduce((a,f)=>a+(+f.monto||0),0),pag=pagosProv(p).reduce((a,m)=>a+(+m.monto||0),0);return {fac,pag,saldo:fac-pag}}
 function vProveedores(){
   const q=norm(S.filt.provQ||"");
-  const L=[...S.prov].filter(p=>!q||norm([p.nombre,p.rubro].join(" ")).includes(q)).sort((a,b)=>a.nombre.localeCompare(b.nombre));
-  const deuda=S.prov.reduce((a,p)=>a+Math.max(0,ctaProv(p).saldo),0);
+  const L=[...S.prov].filter(esProv).filter(p=>!q||norm([p.nombre,p.rubro].join(" ")).includes(q)).sort((a,b)=>a.nombre.localeCompare(b.nombre));
+  const deuda=S.prov.filter(esProv).reduce((a,p)=>a+Math.max(0,ctaProv(p).saldo),0);
   return `<div class="row between"><h2>Proveedores</h2><button class="btn pri sm" data-new-prov>+ Proveedor</button></div>
   ${deuda?`<div class="card stat"><div class="lbl">Total que se les debe</div><div class="num neg">${fmt(deuda)}</div></div>`:""}
   <div class="list">${L.map(p=>{const c=ctaProv(p);return `<button class="item" data-prov="${esc(p.id)}"><span class="t">${esc(p.nombre)}</span><span class="s">${esc(p.rubro||"Sin rubro")}${p.telefono?" · "+esc(p.telefono):""}</span>
@@ -2119,12 +2122,21 @@ function vProveedores(){
 }
 function vProveedor(){
   const p=S.prov.find(x=>x.id===S.provSel);if(!p)return `<div class="card empty">Elegí un proveedor desde Proveedores.</div>`;
-  const c=ctaProv(p);
-  const mov=[...(p.facturas||[]).map(f=>({k:"f",fecha:f.fecha,x:f})),...pagosProv(p).map(m=>({k:"p",fecha:m.fecha,x:m}))].sort((a,b)=>(b.fecha||"").localeCompare(a.fecha||""));
-  return `<div class="row between"><button class="btn sm" data-go="proveedores">← Proveedores</button><button class="btn sm" id="provEdit">Editar datos</button></div>
+  const c=ctaProv(p),pv=esProv(p),volver=S.provVolver==="contactos"?["contactos","Contactos"]:["proveedores","Proveedores"];
+  if(!pv)return `<div class="row between"><button class="btn sm" data-go="contactos">← Contactos</button><button class="btn sm" id="provEdit">Editar datos</button></div>
   <section class="card" style="display:flex;flex-direction:column;gap:6px"><div class="row between"><h2>${esc(p.nombre)}</h2>${p.rubro?`<span class="pill p-acc">${esc(p.rubro)}</span>`:""}</div>
     <div class="note">${[p.contacto&&"Contacto: "+p.contacto,p.telefono&&"Tel. "+p.telefono,p.mail,p.cuit&&"CUIT "+p.cuit,p.direccion].filter(Boolean).map(esc).join(" · ")||"Sin datos de contacto"}</div>
     ${p.alias?`<div class="note">Alias / CBU para pagarle: <b>${esc(p.alias)}</b></div>`:""}${p.notas?`<div class="note">${esc(p.notas)}</div>`:""}
+    ${contactoBtns(p)}
+    <div class="row" style="margin-top:6px"><button class="btn sm pri" id="conAProv">🚚 Pasarlo a Proveedores</button></div></section>
+  <section class="card"><h3 style="margin-bottom:8px">Pagos que se le hicieron</h3>
+    ${pagosProv(p).length?`<div class="list">${pagosProv(p).sort((a,b)=>(b.fecha||"").localeCompare(a.fecha||"")).map(m=>`<button class="item" data-edit-mov="${esc(m.id)}"><span class="t">${esc(m.detalle||m.categoria||"Pago")}</span><span class="s">${esc(fdate(m.fecha))} · Caja ${esc(m.caja)} · ${esc(obraNombre(m.obra))}</span><span class="m">${fmt(m.monto)}</span></button>`).join("")}</div>`:`<div class="empty">Todavía no hay pagos. Al cargar una salida, elegilo en “¿A quién se le pagó?”.</div>`}</section>`;
+  const mov=[...(p.facturas||[]).map(f=>({k:"f",fecha:f.fecha,x:f})),...pagosProv(p).map(m=>({k:"p",fecha:m.fecha,x:m}))].sort((a,b)=>(b.fecha||"").localeCompare(a.fecha||""));
+  return `<div class="row between"><button class="btn sm" data-go="${volver[0]}">← ${volver[1]}</button><button class="btn sm" id="provEdit">Editar datos</button></div>
+  <section class="card" style="display:flex;flex-direction:column;gap:6px"><div class="row between"><h2>${esc(p.nombre)}</h2>${p.rubro?`<span class="pill p-acc">${esc(p.rubro)}</span>`:""}</div>
+    <div class="note">${[p.contacto&&"Contacto: "+p.contacto,p.telefono&&"Tel. "+p.telefono,p.mail,p.cuit&&"CUIT "+p.cuit,p.direccion].filter(Boolean).map(esc).join(" · ")||"Sin datos de contacto"}</div>
+    ${p.alias?`<div class="note">Alias / CBU para pagarle: <b>${esc(p.alias)}</b></div>`:""}${p.notas?`<div class="note">${esc(p.notas)}</div>`:""}
+    ${contactoBtns(p)}
     <div class="mini" style="margin-top:6px"><div>Facturado<b>${fmt(c.fac)}</b></div><div>Pagado<b>${fmt(c.pag)}</b></div><div>Le debemos<b style="color:${c.saldo>0?"var(--bad)":"var(--good)"}">${fmt(Math.max(0,c.saldo))}</b></div><div>A favor<b>${c.saldo<0?fmt(-c.saldo):"—"}</b></div></div></section>
   <section class="card"><div class="row between" style="margin-bottom:8px"><h3>Cuenta corriente</h3><button class="btn sm pri" id="provFac">+ Factura / deuda</button></div>
     <p class="note" style="margin:0 0 8px">Las facturas que nos hace suman deuda. Los pagos salen de la caja: al cargar una salida elegí este proveedor y se descuenta solo.</p>
@@ -2135,26 +2147,50 @@ function vProveedor(){
 function bindProveedor(){
   const p=S.prov.find(x=>x.id===S.provSel);if(!p)return;
   $("#provEdit").onclick=()=>openProv(p);
-  $("#provFac").onclick=()=>openFactura(p);
+  const ap=$("#conAProv");if(ap)ap.onclick=async()=>{if(await save("proveedores",p.id,{...provData(p),esProveedor:true}))toast("Ahora también está en Proveedores")};
+  const pf=$("#provFac");if(pf)pf.onclick=()=>openFactura(p);
   document.querySelectorAll("[data-fac]").forEach(b=>b.onclick=()=>openFactura(p,(p.facturas||[]).find(f=>f.id===b.dataset.fac)));
   bindArchivos("proveedores/"+p.id,PROV_CATS);
 }
 const provData=p=>{const {id,_por,...rest}=p;return rest};
-function openProv(p){
-  const e=!!p;p=p||{nombre:""};
-  openSheet(`<form id="fpv" style="display:flex;flex-direction:column;gap:12px">${sheetHead(e?p.nombre:"Nuevo proveedor")}
+function openProv(p,comoProv){
+  const e=!!p;p=p||{nombre:"",esProveedor:comoProv!==false};
+  openSheet(`<form id="fpv" style="display:flex;flex-direction:column;gap:12px">${sheetHead(e?p.nombre:(esProv(p)?"Nuevo proveedor":"Nuevo contacto"))}
     <div class="two"><label class="f">Nombre o razón social<input id="v_nom" value="${esc(p.nombre)}" required></label>
     <label class="f">Rubro<input id="v_rub" list="dl_rub" value="${esc(p.rubro||"")}" placeholder="Hierro, placas, corralón…"><datalist id="dl_rub">${["Hierro","Placas / paneles","Corralón","Hormigón","Ferretería","Electricidad","Sanitarios","Aberturas","Fletes","Herramientas"].map(x=>`<option value="${x}"></option>`).join("")}</datalist></label>
     <label class="f">Persona de contacto<input id="v_con" value="${esc(p.contacto||"")}"></label><label class="f">Teléfono / WhatsApp<input id="v_tel" inputmode="tel" value="${esc(p.telefono||"")}"></label>
     <label class="f">Mail<input id="v_mail" type="email" value="${esc(p.mail||"")}"></label><label class="f">CUIT<input id="v_cuit" value="${esc(p.cuit||"")}"></label>
     <label class="f">Alias o CBU para pagarle<input id="v_alias" value="${esc(p.alias||"")}"></label><label class="f">Dirección<input id="v_dir" value="${esc(p.direccion||"")}"></label></div>
     <label class="f">Notas<textarea id="v_not" placeholder="Ej: entrega en 48 h, cuenta corriente a 30 días">${esc(p.notas||"")}</textarea></label>
+    <label class="row" style="font-size:14px;font-weight:600;gap:8px"><input type="checkbox" id="v_esprov" ${esProv(p)?"checked":""}> 🚚 Es proveedor <span class="note" style="font-weight:400">(aparece en Proveedores, con facturas y deuda)</span></label>
     ${footBtns(e&&!pagosProv(p).length&&!(p.facturas||[]).length)}</form>`,sh=>{
     wireCommon(sh,"proveedores",p.id);
     $("#fpv").onsubmit=async ev=>{ev.preventDefault();const n=$("#v_nom").value.trim();if(!n)return toast("Falta el nombre");
-      const d={...(e?provData(p):{}),nombre:n,rubro:$("#v_rub").value.trim(),contacto:$("#v_con").value.trim(),telefono:$("#v_tel").value.trim(),mail:$("#v_mail").value.trim(),cuit:$("#v_cuit").value.trim(),alias:$("#v_alias").value.trim(),direccion:$("#v_dir").value.trim(),notas:$("#v_not").value.trim(),creado:p.creado};
-      if(await save("proveedores",p.id,d)){closeSheet();toast("Proveedor guardado")}};
+      const d={...(e?provData(p):{}),nombre:n,rubro:$("#v_rub").value.trim(),contacto:$("#v_con").value.trim(),telefono:$("#v_tel").value.trim(),mail:$("#v_mail").value.trim(),cuit:$("#v_cuit").value.trim(),alias:$("#v_alias").value.trim(),direccion:$("#v_dir").value.trim(),notas:$("#v_not").value.trim(),esProveedor:$("#v_esprov").checked,creado:p.creado};
+      if(await save("proveedores",p.id,d)){closeSheet();toast(d.esProveedor?"Proveedor guardado":"Contacto guardado")}};
   });
+}
+/* ---------- contactos: proveedores + otros contactos (tabla proveedores) + clientes ---------- */
+function contactoBtns(p){const t=normTel(p.telefono||"");if(!t)return "";
+  return `<div class="row" style="gap:6px;margin-top:4px"><a class="btn sm" style="text-decoration:none;color:inherit" href="tel:${esc(p.telefono.replace(/[^\d+]/g,""))}">📞 Llamar</a><a class="btn sm" style="text-decoration:none;color:inherit" href="https://wa.me/${esc(t)}" target="_blank" rel="noopener">💬 WhatsApp</a></div>`}
+function contactosTodos(){
+  return [...S.prov.map(p=>({k:esProv(p)?"prov":"otro",id:p.id,nombre:p.nombre||"",rubro:p.rubro||"",tel:p.telefono||"",per:p.contacto||""})),
+    ...cliConfirmados().map(c=>({k:"cli",id:c.id,nombre:c.nombre||"",rubro:"Cliente",tel:c.telefono||"",per:""}))].sort((a,b)=>a.nombre.localeCompare(b.nombre))}
+const CON_TIPOS=[["todos","Todos"],["prov","Proveedores"],["otro","Otros contactos"],["cli","Clientes"]];
+function vContactos(){
+  const f=S.filt.conT||"todos",L=contactosTodos().filter(c=>f==="todos"||c.k===f);
+  const tag={prov:`<span class="pill p-acc">Proveedor</span>`,cli:`<span class="pill p-good">Cliente</span>`,otro:""};
+  return `<div class="row between"><h2>📇 Contactos</h2><button class="btn pri sm" data-new-con>+ Contacto</button></div>
+  <p class="note" style="margin:0 0 8px">Teléfonos de proveedores, clientes y cualquier otro contacto de la empresa. Al cargar un pago podés elegir a quién se le pagó, y si un contacto pasa a ser proveedor lo marcás y aparece en Proveedores.</p>
+  <input id="conQ" type="search" placeholder="🔎 Buscar por nombre, rubro o teléfono" value="${esc(S.filt.conQ||"")}" style="width:100%;margin-bottom:8px">
+  <div class="chips">${CON_TIPOS.map(([k,t])=>`<button class="chip" aria-pressed="${f===k}" data-cont="${k}">${t}</button>`).join("")}</div>
+  <div class="list" id="conList">${L.map(c=>`<button class="item" ${c.k==="cli"?`data-cli="${esc(c.id)}"`:`data-con="${esc(c.id)}"`} data-q="${esc(norm([c.nombre,c.rubro,c.tel,c.per].join(" ")))}"><span class="t">${esc(c.nombre)}</span><span class="s">${esc([c.k==="cli"?"":c.rubro,c.per,c.tel].filter(Boolean).join(" · ")||"Sin teléfono")}</span><span class="m">${tag[c.k]}</span></button>`).join("")||`<div class="empty">Todavía no hay contactos. Por ejemplo: el de las placas del techo, el de las aberturas.</div>`}</div>`;
+}
+function bindContactos(V){
+  V.querySelectorAll("[data-cont]").forEach(b=>b.onclick=()=>{S.filt.conT=b.dataset.cont;render()});
+  V.querySelectorAll("[data-con]").forEach(b=>b.onclick=()=>{S.provSel=b.dataset.con;S.provVolver="contactos";location.hash="proveedor"});
+  const q=V.querySelector("#conQ"),f=()=>{const w=norm(q.value).split(/\s+/).filter(Boolean);S.filt.conQ=q.value;V.querySelectorAll("#conList [data-q]").forEach(it=>{it.style.display=w.every(x=>it.dataset.q.includes(x))?"":"none"})};
+  if(q){q.oninput=f;f()}
 }
 function openFactura(p,f){
   const e=!!f;f=f||{fecha:hoy(),numero:"",monto:"",vence:"",obra:"",nota:""};
@@ -2267,7 +2303,7 @@ new MutationObserver(()=>ponerOjitos()).observe(document.body,{childList:true,su
 document.addEventListener("click",ev=>{const b=ev.target.closest&&ev.target.closest("[data-adm]");if(!b)return;
   const k=b.dataset.adm;
   if(k==="pagorem")openMov(null,{tipo:"egreso",conRemito:true});else if(k==="users")openUsers();else if(k==="newenc")openNuevoEnc({alTerminar:()=>{location.hash="encargados";cargarPerfiles(true)}});else if(k==="newobra")openObra();
-  else if(k==="newcli")openCliente();else if(k==="newprov")openProv();else if(k==="newherr")openInv();
+  else if(k==="newcli")openCliente();else if(k==="newprov")openProv(null,true);else if(k==="newherr")openInv();
   else if(k==="backup")copiaSeguridad();else if(k==="pack")runPack();else openCfg()});
 
 
@@ -2397,16 +2433,16 @@ function menuItems(){
   const un=unidadActual();
   if(un==="suelo")return [["",[["ms","🚜","Presupuestos y trabajos"],["posibles","🌱","Posibles clientes"],["msd","👷","Dueños de máquinas"],["agenda","📅","Agenda"],["general","📊","Vista general"],["sec-admin","⚙️","Administración"]]]];
   if(un==="inmo"||un==="mkt")return [["",[["pronto","🕒","En preparación"],["agenda","📅","Agenda"],["general","📊","Vista general"],["sec-admin","⚙️","Administración"]]]];
-  return [["",[["sec-inicio","🏠","Inicio"],["agenda","📅","Agenda"],["sec-dinero","💵","Dinero"],["planilla","🧾","Planilla de sueldos"],["sec-obras","🏗️","Obras"],["sec-personal","👥","Personal"],["sec-empresa","🏢","Empresa"],["sec-admin","⚙️","Administración"],["general","📊","Vista general"]]]];
+  return [["",[["sec-inicio","🏠","Inicio"],["agenda","📅","Agenda"],["contactos","📇","Contactos"],["sec-dinero","💵","Dinero"],["planilla","🧾","Planilla de sueldos"],["sec-obras","🏗️","Obras"],["sec-personal","👥","Personal"],["sec-empresa","🏢","Empresa"],["sec-admin","⚙️","Administración"],["general","📊","Vista general"]]]];
 }
 const SECC={
   inicio:["🏠","Inicio",[["portada","🏠","Pantalla de inicio","Lo del día y accesos rápidos"],["inicio","📊","Resumen del mes","Ingresos, gastos y obras"],["buscar","🔎","Buscar","Cualquier movimiento o dato"]]],
   dinero:["💵","Dinero",[["caja","💵","Cajas y movimientos","Saldos de cada caja"],["cierre","🔒","Apertura y cierre","Cierre diario de cajas"],["usd","💲","Dólares y cambios","Pases y cambios"],["tarjetas","💳","Tarjetas de crédito","Compras y cuotas"],["proyeccion","📈","Proyección de pagos","Qué hay que pagar cada semana"],["fede","👤","Caja de Federico","Ingresos y gastos personales"]],[["pagorem","📄","Pago con remito"]]],
   obras:["🏗️","Obras",[["obras","🏗️","Obras","Legajos, contratos y adicionales"],["bitacora","📒","Bitácora","Días trabajados y fotos"],["jornales","👷","Jornales","Personas por obra y día"],["presupuestos","📐","Precios y presupuestos","Lista de precios y calculadora"],["posibles","🌱","Posibles clientes","Contactos, presupuestos y carpetas"],["stock","📦","Stock de materiales","Por obra y galpón"],["seguridad","🦺","EPP y otras cosas en obra","Cascos, chalecos y lo que dejamos en cada obra"]],[["newobra","🏗️","Obra"]]],
   personal:["👥","Personal",[["planilla","🧾","Planilla de sueldos","Días, adelantos y botón Pagar"],["sueldos","🧾","Sueldos","Planillas y pagos"],["jornales","👷","Jornales","Personas por obra y día"],["encargados","🦺","Encargados","Accesos y obras a cargo"],["sueldos|emp","🪪","Empleados","Fichas, jornal y sueldo fijo"]],[["newenc","🦺","Encargado"]]],
-  empresa:["🏢","Empresa",[["empresa","🏢","Gastos, herramientas y vehículos","Galpón y gastos generales"],["fijos","📌","Gastos fijos","Alquiler, seguros, impuestos y más"],["clientes","🤝","Clientes","Fichas y legajos"],["proveedores","🚚","Proveedores","Contactos y compras"]],[["newcli","🤝","Cliente"],["newprov","🚚","Proveedor"],["newherr","🛠️","Herramienta"]]],
+  empresa:["🏢","Empresa",[["empresa","🏢","Gastos, herramientas y vehículos","Galpón y gastos generales"],["fijos","📌","Gastos fijos","Alquiler, seguros, impuestos y más"],["clientes","🤝","Clientes","Fichas y legajos"],["proveedores","🚚","Proveedores","Compras, facturas y deuda"],["contactos","📇","Contactos","Teléfonos de proveedores, clientes y otros"]],[["newcli","🤝","Cliente"],["newprov","🚚","Proveedor"],["newherr","🛠️","Herramienta"]]],
   admin:["⚙️","Administración",[["@users","👥","Usuarios y contraseñas","Crear, cambiar y compartir accesos"],["@cfg","⚙️","Ajustes","Precios, jornal y saldos"],["@pack","📥","Importar datos","Archivos .json"],["@backup","💾","Copia de seguridad","Descargar todo"],["@link","🔗","Link de la app","Compartir por WhatsApp o copiar"]]]};
-function seccionDe(v){if(v==="portada"||v==="agenda")return null;for(const [k,[, ,L]] of Object.entries(SECC))if(L.some(x=>x[0].split("|")[0]===v))return k;return null}
+function seccionDe(v){if(v==="portada"||v==="agenda"||v==="contactos")return null;for(const [k,[, ,L]] of Object.entries(SECC))if(L.some(x=>x[0].split("|")[0]===v))return k;return null}
 function vSeccion(k){let [ic,t,L,N]=SECC[k];if(k==="admin"&&!esCreadora())L=L.filter(x=>x[0]==="@link");if(k==="personal"&&!esCreadora())N=(N||[]).filter(x=>x[0]!=="newenc");
   return `<h2>${ic} ${esc(t)}</h2>
   <div style="display:grid;grid-template-columns:repeat(auto-fill,minmax(170px,1fr));gap:10px">${L.map(([v,i,tt,sub])=>`<button class="card" data-secgo="${esc(v)}" style="text-align:left;cursor:pointer;margin:0;display:flex;flex-direction:column;gap:4px"><span style="font-size:24px">${i}</span><b>${esc(tt)}</b><span class="note" style="margin:0">${esc(sub)}</span></button>`).join("")}</div>
