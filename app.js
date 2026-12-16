@@ -152,7 +152,7 @@ function saldoObra(o,r){const ad=adicDe(o);if(!o.contratoUsd&&!ad.usd&&!ad.ars)r
 const aUsd=n=>{const b=num(S.cfg.cotizacion);return b?"≈ "+fmtU(Math.round(n/b)):""};
 
 /* ---------- navegación ---------- */
-const VERSION="16/12 16:24";
+const VERSION="16/12 16:39";
 const VIEWS=["tarjetas","usd","fede","portada","inicio","cierre","empresa","sueldos","legajo","clientes","cliente","proveedores","proveedor","contactos","archivos","caja","jornales","bitacora","obras","presupuestos","buscar","encargados","proyeccion","agenda","sec-inicio","sec-dinero","sec-obras","sec-personal","sec-empresa","sec-admin","ms","msd","general","pronto","stock","posibles","posible","fijos","planilla","seguridad"];
 const VIEWS_ENC=["portada","inicio","caja","cierre","jornales","bitacora","agenda","stock"];
 const isEnc=()=>S.rol==="encargado";
@@ -600,7 +600,7 @@ function openInv(it,preset){
   openSheet(`<form id="fi" style="display:flex;flex-direction:column;gap:12px">${sheetHead(e?it.nombre:"Nueva herramienta")}
     <label class="f">Herramienta<input id="i_nom" value="${esc(it.nombre)}" required placeholder="Ej: Soldadora inverter 200A"></label>
     <div class="two"><label class="f">Cantidad<input id="i_cant" inputmode="numeric" value="${esc(it.cantidad||1)}"></label>
-    <label class="f">Estado<select id="i_est">${EST_INV.map(x=>`<option ${it.estado===x?"selected":""}>${x}</option>`).join("")}</select></label>
+    <label class="f">Estado<select id="i_est" data-lista="invEstado">${[...new Set([...lx("invEstado",EST_INV),...(it.estado?[it.estado]:[])])].map(x=>`<option ${it.estado===x?"selected":""}>${esc(x)}</option>`).join("")}${optAdd()}</select></label>
     <label class="f">Dónde está<select id="i_ubic">${ubOpts}</select></label><label class="f">Responsable<input id="i_resp" value="${esc(it.responsable||"")}" placeholder="Quién la tiene"></label>
     <label class="f">Marca / modelo<input id="i_marca" value="${esc(it.marca||"")}"></label><label class="f">N° de serie<input id="i_serie" value="${esc(it.serie||"")}"></label>
     <label class="f">Fecha de compra<input type="date" id="i_fecha" value="${esc(it.fechaCompra||"")}"></label><label class="f">Valor de compra $<input id="i_val" inputmode="decimal" value="${esc(it.valor||"")}"></label></div>
@@ -1042,7 +1042,38 @@ function obraDeDestino(dst,cat,sel){if(dst==="obra"||dst==="unidad")return sel;i
 async function agregarCategoria(dst,nombre){const k=dst==="unidad"?"empresa":dst;nombre=nombre.trim().replace(/\s+/g," ");if(!nombre)return false;
   if(catsDe(dst).some(c=>norm(c)===norm(nombre)))return true;
   const ex={...(S.cfg.catsExtra||{})};ex[k]=[...(ex[k]||[]),nombre];
-  const {id:_i,_por:_p,...resto}=S.cfg;try{await db.doc("config/general").set({...resto,catsExtra:ex});S.cfg.catsExtra=ex;toast("Categoría agregada");return true}catch(e){toast(errMsg(e));return false}}
+  const {id:_i,_por:_p,...resto}=S.cfg;try{await db.doc("config/general").set({...resto,catsExtra:ex});S.cfg.catsExtra=ex;return true}catch(e){toast(errMsg(e));return false}}
+/* ➕ Agregar otro… en las listas: el select lleva data-lista="clave" y optAdd() al final; lo nuevo queda guardado en config/general */
+const OPC_ADD="__agregar";
+const optAdd=()=>isEnc()?"":`<option value="${OPC_ADD}">➕ Agregar otro…</option>`;
+const lx=(k,base)=>{const ex=((S.cfg.listasExtra||{})[k])||[];return [...base,...ex.filter(x=>!base.some(b=>norm(b)===norm(x)))]};
+async function guardarCfg(campos){const {id:_i,_por:_p,...resto}=S.cfg;try{await db.doc("config/general").set({...resto,...campos});Object.assign(S.cfg,campos);return true}catch(e){toast(errMsg(e));return false}}
+async function agregarALista(k,nombre){
+  if(k.startsWith("cat:"))return agregarCategoria(k.slice(4),nombre);
+  if(k==="tarjetas"||k==="duenosMaquinas"){const L=k==="tarjetas"?(S.cfg.tarjetas&&S.cfg.tarjetas.length?S.cfg.tarjetas:["Bancor Federico"]):duenosMS();
+    return L.some(x=>norm(x)===norm(nombre))||guardarCfg({[k]:[...L,nombre]})}
+  const ex={...(S.cfg.listasExtra||{})};if((ex[k]||[]).some(x=>norm(x)===norm(nombre)))return true;
+  ex[k]=[...(ex[k]||[]),nombre];return guardarCfg({listasExtra:ex})}
+function pedirNombreLista(titulo,ficha){return new Promise(res=>{const bg=document.createElement("div");bg.className="addBg";
+  bg.innerHTML=`<form class="addBox"><div style="font-weight:800;font-size:17px">Agregar a “${esc(titulo)}”</div><label class="f">Nombre<input autocomplete="off" required></label>
+    <span class="note" style="margin:-4px 0 0">${ficha?"Se crea la ficha con ese nombre. Después le podés completar los datos.":"Va a quedar en la lista para todos la próxima vez."}</span>
+    <div class="row" style="justify-content:flex-end;gap:8px"><button type="button" class="btn">Cancelar</button><button class="btn pri">Agregar</button></div></form>`;
+  const fin=v=>{bg.remove();res(v)};bg.querySelector("button[type=button]").onclick=()=>fin("");bg.onclick=e=>{if(e.target===bg)fin("")};
+  bg.querySelector("form").onsubmit=e=>{e.preventDefault();const t=bg.querySelector("input").value.trim().replace(/\s+/g," ");if(t)fin(t)};
+  bg.addEventListener("keydown",e=>{if(e.key==="Escape"){e.stopPropagation();fin("")}});document.body.appendChild(bg);setTimeout(()=>bg.querySelector("input").focus(),30)})}
+const TIT_LISTA={prov:"¿A quién se le pagó?",cli:"Clientes"};
+document.addEventListener("focusin",ev=>{const s=ev.target;if(s instanceof HTMLSelectElement&&s.dataset.lista&&s.value!==OPC_ADD)s.dataset.prev=s.value},true);
+document.addEventListener("change",async ev=>{const s=ev.target;if(!(s instanceof HTMLSelectElement)||!s.dataset.lista)return;
+  if(s.value!==OPC_ADD){s.dataset.prev=s.value;return}
+  ev.stopImmediatePropagation();const k=s.dataset.lista,prev=s.dataset.prev,ficha=k==="prov"||k==="cli";
+  s.value=prev!=null&&[...s.options].some(o=>o.value===prev)?prev:s.options[0].value;
+  const lab=s.closest("label");const tit=s.dataset.titulo||TIT_LISTA[k]||(lab?lab.firstChild.textContent.trim():"la lista");
+  const t=await pedirNombreLista(tit,ficha);if(!t)return;
+  let o=ficha?null:[...s.options].find(x=>x.value!==OPC_ADD&&norm(x.value)===norm(t));
+  if(!o){let val=t;if(ficha){val=await save(k==="prov"?"proveedores":"clientes",null,k==="prov"?{nombre:t,esProveedor:false,tipoContacto:"otro"}:{nombre:t});if(!val)return}
+    else if(!await agregarALista(k,t))return;
+    o=new Option(t,val);s.insertBefore(o,s.querySelector(`option[value="${OPC_ADD}"]`))}
+  s.value=o.value;s.dataset.prev=o.value;s.dispatchEvent(new Event("change",{bubbles:true}));toast(`“${t}” agregado a la lista`)},true);
 
 /* pasar los gastos cargados a las categorías nuevas (una sola vez) */
 function catNueva(m){const c=m.categoria||"",o=m.obra||"",d=(m.detalle||"").toLowerCase(),dst=destDe(o),enObra=dst==="obra";
@@ -1132,7 +1163,7 @@ function openMov(m,preset){
   openSheet(`<form id="fm" style="display:flex;flex-direction:column;gap:12px">${sheetHead(e?"Editar movimiento":"Nuevo movimiento")}
     <div class="seg" id="segTipo">${[["egreso","Salida"],["ingreso","Entrada"],...(isEnc()?[]:[["pase","Pase entre cajas"],["cambio","Cambio US$ → $"],["mover","Entre cuentas"]])].map(([v,l])=>`<button type="button" data-t="${v}" aria-pressed="${st.tipo===v}">${l}</button>`).join("")}</div>
     <div class="seg" id="segPago" style="max-width:340px">${[["caja","Pagado con la caja"],["tarjeta","Con tarjeta de crédito"]].map(([v,l])=>`<button type="button" data-pago="${v}" aria-pressed="${st.pago===v}">${l}</button>`).join("")}</div>
-    <div class="two" id="wTarj"><label class="f">Tarjeta<select id="m_tarj">${[...new Set([...TARJ,...(m.tarjeta?[m.tarjeta]:[])])].map(t=>`<option ${m.tarjeta===t?"selected":""}>${esc(t)}</option>`).join("")}</select></label>
+    <div class="two" id="wTarj"><label class="f">Tarjeta<select id="m_tarj" data-lista="tarjetas">${[...new Set([...TARJ,...(m.tarjeta?[m.tarjeta]:[])])].map(t=>`<option ${m.tarjeta===t?"selected":""}>${esc(t)}</option>`).join("")}${optAdd()}</select></label>
       <label class="f">Cuotas<input id="m_cuotas" inputmode="numeric" value="${m.cuotas||1}"></label>
       <label class="f">Primer resumen (mes)<input type="month" id="m_mes1" value="${esc(m.mesPrimerResumen||sigMes(hoy().slice(0,7)))}"></label>
       <p class="note" id="m_cuotaInfo" style="margin:0;align-self:end"></p></div>
@@ -1160,14 +1191,13 @@ function openMov(m,preset){
     <div id="wObra" style="display:flex;flex-direction:column;gap:12px">
       <div class="f" id="wDestino" style="display:flex;flex-direction:column;gap:6px;font-size:13px;font-weight:600;color:var(--muted)">¿Para qué es?<div class="chips" id="segDest" style="margin:0;flex-wrap:wrap"></div></div>
       <label class="f" id="wObraSel"><span id="lblObra">Obra</span><select id="m_obra"><option value="">Elegí…</option>${obraOpts(m.obra,true)}</select></label>
-      <label class="f" id="wRubP">Gasto personal de Federico: ¿de qué?<select id="m_rubp">${RUBROS_FEDE.map(r=>`<option ${m.rubroPersonal===r?"selected":""}>${esc(r)}</option>`).join("")}</select></label>
+      <label class="f" id="wRubP">Gasto personal de Federico: ¿de qué?<select id="m_rubp" data-lista="rubrosFede">${[...new Set([...lx("rubrosFede",RUBROS_FEDE),...(m.rubroPersonal?[m.rubroPersonal]:[])])].map(r=>`<option ${m.rubroPersonal===r?"selected":""}>${esc(r)}</option>`).join("")}${optAdd()}</select></label>
       <div class="f" id="wCat" style="display:flex;flex-direction:column;gap:6px;font-size:13px;font-weight:600;color:var(--muted)"><span id="lblCat">¿Qué se pagó?</span>
-        <div class="row" style="gap:6px;flex-wrap:nowrap"><select id="m_cat" style="flex:1"><option>${esc(m.categoria||"")}</option></select>${isEnc()?"":`<button type="button" class="btn sm" id="m_catNew" title="Agregar una categoría que no está">+ Nueva</button>`}</div>
-        <div class="row" id="m_catNewRow" style="gap:6px;flex-wrap:nowrap;display:none"><input id="m_catNewT" placeholder="Nombre de la categoría nueva" style="flex:1;font-weight:400"><button type="button" class="btn sm pri" id="m_catNewOk">Agregar</button></div></div>
+        <select id="m_cat"><option>${esc(m.categoria||"")}</option></select></div>
     </div>
     <label class="f" id="wEmp" style="display:none">¿A quién se le dio el adelanto?<select id="m_emp"><option value="">Elegí…</option>${[...S.emp].filter(x=>x.activo!==false||x.id===m.empleadoId).sort((a,b)=>a.nombre.localeCompare(b.nombre)).map(x=>`<option value="${esc(x.id)}" ${m.empleadoId===x.id?"selected":""}>${esc(x.nombre)}</option>`).join("")}</select></label>
     <label class="f" id="wVeh">Vehículo<select id="m_veh"><option value="">—</option>${vehs().map(v=>`<option value="${esc(v.id)}" ${m.vehiculo===v.id?"selected":""}>${esc(v.nombre)}${v.patente?" · "+esc(v.patente):""}</option>`).join("")}</select></label>
-    ${S.prov.length?`<label class="f" id="wProv">¿A quién se le pagó? <span class="note">(contacto o proveedor, opcional)</span><select id="m_prov"><option value="">—</option>${[...S.prov].sort((a,b)=>a.nombre.localeCompare(b.nombre)).map(p=>`<option value="${esc(p.id)}" ${m.proveedorId===p.id?"selected":""}>${esc(p.nombre)}${p.rubro?" · "+esc(p.rubro):""}</option>`).join("")}</select></label>`:""}
+    ${S.prov.length||!isEnc()?`<label class="f" id="wProv">¿A quién se le pagó? <span class="note">(contacto o proveedor, opcional)</span><select id="m_prov" data-lista="prov"><option value="">—</option>${[...S.prov].sort((a,b)=>a.nombre.localeCompare(b.nombre)).map(p=>`<option value="${esc(p.id)}" ${m.proveedorId===p.id?"selected":""}>${esc(p.nombre)}${p.rubro?" · "+esc(p.rubro):""}</option>`).join("")}${optAdd().replace("Agregar otro","Contacto nuevo")}</select></label>`:""}
     ${isEnc()?"":`<div id="wStock" class="card" style="margin:0;display:none;flex-direction:column;gap:6px"><label style="display:flex;gap:8px;align-items:center;font-weight:600"><input type="checkbox" id="m_stk"> 📦 Sumar al stock de la obra</label><div id="m_stkRows" style="display:none;flex-direction:column;gap:6px"></div><button type="button" class="btn sm" id="m_stkAdd" style="display:none;align-self:flex-start">+ Otro material</button></div>`}
     <label class="f">Detalle<input id="m_det" value="${esc(m.detalle||"")}" placeholder="Ej: 20 bolsas de cemento – Corralón"></label>
     ${!e?`<label class="row" id="wRem" style="font-size:14px;font-weight:600;gap:6px"><input type="checkbox" id="m_rem" ${m.conRemito?"checked":""}> 📄 Generar remito de pago al guardar</label>`:""}
@@ -1190,16 +1220,12 @@ function openMov(m,preset){
       else if(st.dest==="unidad"){ob.innerHTML=SIN_OBRA.filter(o=>UNIDADES_OBRA.includes(o.id)).map(o=>`<option value="${o.id}" ${o.id===obPrev?"selected":""}>${o.nombre}</option>`).join("");$("#wObraSel").style.display="";$("#lblObra").textContent="¿Qué unidad?"}
       else{$("#wObraSel").style.display="none"}
       const prev=$("#m_cat").value||m.categoria||"";
-      let L=eg?catsDe(st.dest):[...CATS_ING];
+      let L=eg?catsDe(st.dest):lx("catIng",CATS_ING);
       if(e&&prev&&!L.includes(prev)&&prev===m.categoria&&destDe(m.obra)===(eg?st.dest:destDe(m.obra))&&m.tipo===st.tipo)L=[prev,...L];
-      $("#m_cat").innerHTML=L.map(c=>`<option ${c===prev?"selected":""}>${esc(c)}</option>`).join("");
+      $("#m_cat").innerHTML=L.map(c=>`<option ${c===prev?"selected":""}>${esc(c)}</option>`).join("")+optAdd();$("#m_cat").dataset.lista=eg?"cat:"+st.dest:"catIng";$("#m_cat").dataset.titulo=eg?"¿Qué se pagó?":"Categoría";
       const uno=eg&&(st.dest==="federico"||st.dest==="numa");$("#wCat").style.display=uno?"none":"flex";
-      $("#lblCat").textContent=eg?"¿Qué se pagó?":"Categoría";if($("#m_catNew"))$("#m_catNew").style.display=eg?"":"none";
+      $("#lblCat").textContent=eg?"¿Qué se pagó?":"Categoría";
       setTimeout(()=>$("#m_cat")&&$("#m_cat").dispatchEvent(new Event("change")),0)};
-    const nw=$("#m_catNew");if(nw){nw.onclick=()=>{const r=$("#m_catNewRow");r.style.display=r.style.display==="none"?"flex":"none";if(r.style.display==="flex")$("#m_catNewT").focus()};
-      const addCat=async()=>{const t=$("#m_catNewT").value.trim();if(!t)return toast("Escribí el nombre");if(await agregarCategoria(st.dest,t)){st._k="";$("#m_catNewT").value="";$("#m_catNewRow").style.display="none";pintarDest();
-        const o=[...$("#m_cat").options].find(x=>norm(x.value)===norm(t));if(o)$("#m_cat").value=o.value;upd()}};
-      $("#m_catNewOk").onclick=addCat;$("#m_catNewT").onkeydown=ev=>{if(ev.key==="Enter"){ev.preventDefault();addCat()}}}
     const upd=()=>{pintarDest();sh.querySelectorAll("#segTipo button").forEach(b=>b.setAttribute("aria-pressed",b.dataset.t===st.tipo));
       const tc=st.tipo==="egreso"&&st.pago==="tarjeta"&&!isEnc();if(tc)st.mon="ARS";
       {const mvT=st.tipo==="mover",cj=$("#m_caja").value,dst=$("#m_dest").value,L=["Efectivo",...cuentasDe(cj)],LD=["Efectivo",...cuentasDe(dst)];
@@ -1348,7 +1374,7 @@ function openBit(b){
     <label class="f">Obra<select id="b_obra">${obraOpts(b.obra,false)}</select></label></div>
     <div class="f" style="display:flex;flex-direction:column;gap:4px;font-size:13px;font-weight:600;color:var(--muted)">¿Se trabajó?
       <div class="seg" id="segT">${[["si","Sí"],["parcial","Parcial"],["no","No"]].map(([v,l])=>`<button type="button" data-t="${v}" aria-pressed="${st.t===v}">${l}</button>`).join("")}</div></div>
-    <label class="f" id="wMot">Motivo<select id="b_mot">${MOTIVOS.map(x=>`<option ${b.motivo===x?"selected":""}>${x}</option>`).join("")}</select></label>
+    <label class="f" id="wMot">Motivo<select id="b_mot" data-lista="motivos">${[...new Set([...lx("motivos",MOTIVOS),...(b.motivo?[b.motivo]:[])])].map(x=>`<option ${b.motivo===x?"selected":""}>${esc(x)}</option>`).join("")}${optAdd()}</select></label>
     <label class="f">Personas en obra<input id="b_jor" inputmode="numeric" value="${esc(b.jornales||"")}" placeholder="Opcional"></label>
     <label class="f"><span class="row between">Qué se hizo / observaciones ${dict?`<button type="button" class="mic" id="micBtn">Dictar</button>`:""}</span>
       <textarea id="b_det" placeholder="Ej: se terminó el encofrado del aula 3; el hierro llega el lunes">${esc(b.detalle||"")}</textarea></label>
@@ -1407,7 +1433,7 @@ function openObra(o,preset){
     <div class="two"><label class="f">Estado<select id="o_est">${["En curso","Por comenzar","Terminada"].map(x=>`<option ${o.estado===x?"selected":""}>${x}</option>`).join("")}</select></label></div>
     <div class="two"><label class="f">Fecha de inicio<input type="date" id="o_ini" value="${esc(o.fechaInicio||"")}"></label><label class="f">Fecha de fin<input type="date" id="o_fin" value="${esc(o.fechaFin||"")}"></label></div>
     <div class="two"><label class="f">Contrato<span class="row" style="gap:6px"><select id="o_cmon" style="width:90px"><option value="USD" ${!esContratoArs(o)?"selected":""}>US$</option><option value="ARS" ${esContratoArs(o)?"selected":""}>$</option></select><input id="o_usd" inputmode="decimal" value="${o.contratoUsd||""}" placeholder="Sin puntos" style="flex:1"></span></label>
-    <label class="f">Cliente<select id="o_cli"><option value="">Sin cliente</option>${[...S.cli].filter(c=>!esPosible(c)||c.id===o.clienteId).sort((a,b)=>a.nombre.localeCompare(b.nombre)).map(c=>`<option value="${esc(c.id)}" ${o.clienteId===c.id?"selected":""}>${esc(c.nombre)}</option>`).join("")}${o.cliente&&!S.cli.some(c=>c.id===o.clienteId)?`<option value="txt:${esc(o.cliente)}" selected>${esc(o.cliente)} (sin ficha)</option>`:""}</select></label></div>
+    <label class="f">Cliente<select id="o_cli" data-lista="cli"><option value="">Sin cliente</option>${[...S.cli].filter(c=>!esPosible(c)||c.id===o.clienteId).sort((a,b)=>a.nombre.localeCompare(b.nombre)).map(c=>`<option value="${esc(c.id)}" ${o.clienteId===c.id?"selected":""}>${esc(c.nombre)}</option>`).join("")}${o.cliente&&!S.cli.some(c=>c.id===o.clienteId)?`<option value="txt:${esc(o.cliente)}" selected>${esc(o.cliente)} (sin ficha)</option>`:""}${optAdd().replace("Agregar otro","Cliente nuevo")}</select></label></div>
     <div class="f" style="display:flex;flex-direction:column;gap:6px;font-size:13px;font-weight:600;color:var(--muted)">Adicionales <span class="note" style="font-weight:400;margin:0">Trabajos extra al presupuesto inicial. Solo los <b>aprobados</b> suman al total de la obra.</span>
       <div id="o_adic" style="display:flex;flex-direction:column;gap:8px"></div>
       <button type="button" class="btn sm" id="o_adNew" style="align-self:flex-start">+ Agregar adicional</button></div>
@@ -2206,7 +2232,7 @@ function openPosible(c,un){
     <label class="f">Qué quiere<input id="p_que" value="${esc(c.que||"")}" placeholder="Ej: casa de 120 m², quincho, nivelar un lote"></label>
     <div class="two"><label class="f">Teléfono<input id="p_tel" inputmode="tel" value="${esc(c.telefono||"")}"></label><label class="f">Mail<input id="p_mail" type="email" value="${esc(c.mail||"")}"></label>
     <label class="f">Zona o dirección<input id="p_zona" value="${esc(c.zona||"")}" placeholder="Ej: Villa General Belgrano"></label>
-    <label class="f">De dónde vino<select id="p_ori"><option value="">—</option>${POS_ORIGEN.map(o=>`<option ${c.origen===o?"selected":""}>${o}</option>`).join("")}</select></label>
+    <label class="f">De dónde vino<select id="p_ori" data-lista="posOrigen"><option value="">—</option>${[...new Set([...lx("posOrigen",POS_ORIGEN),...(c.origen?[c.origen]:[])])].map(o=>`<option ${c.origen===o?"selected":""}>${esc(o)}</option>`).join("")}${optAdd()}</select></label>
     <label class="f">Monto estimado (opcional)<input id="p_est" inputmode="decimal" value="${c.estimado?esc(String(c.estimado)):""}" placeholder="En pesos"></label></div>
     <label class="f">Notas<textarea id="p_not" rows="2">${esc(c.notas||"")}</textarea></label>
     ${footBtns(e)}</form>`,sh=>{
@@ -2792,7 +2818,7 @@ function vPresupuestos(){
   return `<h2>Precios y presupuestos</h2>
   <div class="seg" style="max-width:520px">${tabs.map(([k,l])=>`<button type="button" data-ptab="${k}" aria-pressed="${tab===k}">${l}</button>`).join("")}</div>
   ${tab==="lista"?vLista():tab==="pared"?vPared():vPresupuestosLista()}`}
-function vLista(){const L=lista(),f=S.filt;const rub=[...new Set([...RUBROS_P,...L.map(i=>i.rubro).filter(Boolean)])];
+function vLista(){const L=lista(),f=S.filt;const rub=[...new Set([...lx("rubrosP",RUBROS_P),...L.map(i=>i.rubro).filter(Boolean)])];
   return `<div class="row" style="gap:8px;align-items:flex-end">
     <label class="f" style="flex:2;min-width:180px">Buscar<input id="li_q" type="search" value="${esc(f.liq||"")}" placeholder="Ej: panel 10, cemento, malla"></label>
     <label class="f" style="flex:1;min-width:140px">Rubro<select id="li_r"><option value="">Todos</option>${rub.map(r=>`<option ${f.lir===r?"selected":""}>${esc(r)}</option>`).join("")}</select></label>
@@ -2810,7 +2836,7 @@ function listaItemsHtml(){const L=listaFiltrada();
 function openProd(it){if(!isAdmin())return;const e=!!it;it=it||{id:"",codigo:"",nombre:"",rubro:S.filt.lir||"Otros",unidad:"u",precio:"",moneda:"ARS",proveedor:""};
   openSheet(`<form id="fp2" style="display:flex;flex-direction:column;gap:12px">${sheetHead(e?"Editar producto":"Nuevo producto")}
     <label class="f">Nombre<input id="pp_n" required value="${esc(it.nombre)}"></label>
-    <div class="two"><label class="f">Código<input id="pp_c" value="${esc(it.codigo||"")}"></label><label class="f">Rubro<select id="pp_r">${[...new Set([...RUBROS_P,it.rubro])].map(r=>`<option ${it.rubro===r?"selected":""}>${esc(r)}</option>`).join("")}</select></label>
+    <div class="two"><label class="f">Código<input id="pp_c" value="${esc(it.codigo||"")}"></label><label class="f">Rubro<select id="pp_r" data-lista="rubrosP">${[...new Set([...lx("rubrosP",RUBROS_P),...(it.rubro?[it.rubro]:[])])].map(r=>`<option ${it.rubro===r?"selected":""}>${esc(r)}</option>`).join("")}${optAdd()}</select></label>
     <label class="f">Unidad<input id="pp_u" value="${esc(it.unidad||"u")}" placeholder="m², u, bolsa, m³…"></label><label class="f">Proveedor<input id="pp_p" value="${esc(it.proveedor||"")}"></label>
     <label class="f">Precio<input id="pp_pr" inputmode="decimal" value="${esc(it.precio||"")}"></label><label class="f">Moneda<select id="pp_m"><option value="ARS" ${it.moneda!=="USD"?"selected":""}>Pesos</option><option value="USD" ${it.moneda==="USD"?"selected":""}>Dólares</option></select></label></div>
     <div class="row between">${e?`<button type="button" class="btn danger" id="pp_del">Borrar</button>`:"<span></span>"}<button class="btn pri" type="submit">Guardar</button></div></form>`,sh=>{
@@ -2822,7 +2848,7 @@ function openProd(it){if(!isAdmin())return;const e=!!it;it=it||{id:"",codigo:"",
   })}
 function openPegar(){openSheet(`<div style="display:flex;flex-direction:column;gap:12px">${sheetHead("Pegar lista de un proveedor")}
     <p class="note" style="margin:0">Copiá las filas desde Excel o el PDF del proveedor y pegalas acá. Una fila por producto, columnas en este orden (separadas por tabulación o “;”): <b>Código · Nombre · Unidad · Precio</b>. Si un producto ya existe (mismo código o nombre), se actualiza el precio.</p>
-    <div class="two"><label class="f">Proveedor<input id="pg_p"></label><label class="f">Rubro<select id="pg_r">${RUBROS_P.map(r=>`<option>${esc(r)}</option>`).join("")}</select></label>
+    <div class="two"><label class="f">Proveedor<input id="pg_p"></label><label class="f">Rubro<select id="pg_r" data-lista="rubrosP">${lx("rubrosP",RUBROS_P).map(r=>`<option>${esc(r)}</option>`).join("")}${optAdd()}</select></label>
     <label class="f">Moneda<select id="pg_m"><option value="ARS">Pesos</option><option value="USD">Dólares</option></select></label></div>
     <div class="row" style="gap:8px;align-items:center"><button type="button" class="btn" id="pg_file">📎 Subir archivo (.csv o .txt)</button><span class="note" id="pg_fn"></span></div>
     <p class="note" style="margin:0">El archivo puede traer 3 columnas más: <b>Rubro · Moneda · Proveedor</b>. Si las trae, se usan esas y no las de arriba (así cargás todos los rubros de una vez).</p>
@@ -3746,7 +3772,7 @@ function openItemProy(it,pre={}){const e=!!it;it=it||{tipo:"egreso",obra:pre.obr
     <label class="f">Nota<input id="pi_nota" value="${esc(it.nota||"")}"></label>
     <div class="row between">${e?`<button type="button" class="btn danger" id="pi_del">Borrar</button>`:"<span></span>"}<button class="btn pri" type="submit">Guardar</button></div></form>`,sh=>{
     sh.querySelector("[data-close]").onclick=closeSheet;
-    const upd=()=>{const R0=ing()?RUB_PROY_I:RUB_PROY_E,cur0=$("#pi_rub").value||it.rubro;$("#pi_rub").innerHTML=R0.map(r=>`<option ${r===cur0?"selected":""}>${r}</option>`).join("");
+    const upd=()=>{const kR=ing()?"rubProyI":"rubProyE",R0=lx(kR,ing()?RUB_PROY_I:RUB_PROY_E),cur0=$("#pi_rub").value!==OPC_ADD&&$("#pi_rub").value||it.rubro;$("#pi_rub").dataset.lista=kR;$("#pi_rub").innerHTML=[...new Set([...R0,...(it.rubro&&ing()===(it.tipo==="ingreso")?[it.rubro]:[])])].map(r=>`<option ${r===cur0?"selected":""}>${esc(r)}</option>`).join("")+optAdd();
       const f=$("#pi_frec").value;$("#w_cuo").style.display=f==="cuotas"?"":"none";$("#w_hasta").style.display=f==="una"||f==="cuotas"?"none":"";$("#l_fecha").textContent=f==="una"?"Fecha":"Primera fecha"};
     $("#pi_tipo").onchange=upd;$("#pi_frec").onchange=upd;upd();
     if(e)$("#pi_del").onclick=async ev=>{const b=ev.target;if(!b.dataset.sure){b.dataset.sure=1;b.textContent="Tocá de nuevo para borrar";return}const P=proy();P.items=P.items.filter(x=>x.id!==it.id);try{await guardarProy(P);closeSheet();toast("Borrado");render()}catch(err){toast(errMsg(err))}};
@@ -4215,7 +4241,7 @@ function openPresMS(p){const e=!!p;const next=(S.presMS||[]).reduce((a,x)=>Math.
     <div class="two"><label class="f">Lugar<input id="ms_lu" value="${esc(p.lugar||"")}"></label><label class="f">Para<select id="ms_int"><option value="">Cliente externo</option><option value="cons" ${p.interno==="cons"?"selected":""}>Sinner Construcciones (obra propia)</option><option value="inmo" ${p.interno==="inmo"?"selected":""}>Sinner Desarrollo Inmobiliario</option></select></label></div>
     <label class="f">Detalle para el cliente (opcional)<textarea id="ms_det" rows="2">${esc(p.detalle||"")}</textarea></label>
     <div class="card" style="margin:0;display:flex;flex-direction:column;gap:8px">
-      <div class="two"><label class="f">Máquinas de<select id="ms_due">${duenosMS().map(d=>`<option ${d===p.dueno?"selected":""}>${esc(d)}</option>`).join("")}</select></label><label class="f">Precio que da el dueño $<input id="ms_base" inputmode="decimal" value="${p.precioDueno?esc(String(p.precioDueno)):""}" required></label>
+      <div class="two"><label class="f">Máquinas de<select id="ms_due" data-lista="duenosMaquinas">${[...new Set([...duenosMS(),...(p.dueno?[p.dueno]:[])])].map(d=>`<option ${d===p.dueno?"selected":""}>${esc(d)}</option>`).join("")}${optAdd()}</select></label><label class="f">Precio que da el dueño $<input id="ms_base" inputmode="decimal" value="${p.precioDueno?esc(String(p.precioDueno)):""}" required></label>
       <label class="f">Comisión Sinner<span class="row" style="gap:6px"><select id="ms_ct" style="width:80px"><option value="pct" ${p.comTipo!=="monto"?"selected":""}>%</option><option value="monto" ${p.comTipo==="monto"?"selected":""}>$</option></select><input id="ms_com" inputmode="decimal" value="${esc(String(p.comision??""))}" style="flex:1"></span></label>
       <label class="f">IVA<select id="ms_iva">${IVAS.map(([v,l])=>`<option value="${v}" ${+p.iva===v?"selected":""}>${l}</option>`).join("")}</select></label></div>
       <div id="ms_tot" class="note" style="margin:0"></div></div>
@@ -4299,7 +4325,7 @@ function openStockMov(tipo,obra,mat,uni){
   const dest=obrasStock().filter(o=>o.id!==obra);
   openSheet(`<form id="fst" style="display:flex;flex-direction:column;gap:12px">${sheetHead(tit+" · "+nomObraStk(obra))}
     <label class="f">Material<input id="st_m" list="stMats" value="${esc(mat||"")}" required placeholder="Ej: cemento"><datalist id="stMats">${mats.map(x=>`<option value="${esc(x)}">`).join("")}</datalist></label>
-    <div class="two"><label class="f">Cantidad<input id="st_c" inputmode="decimal" required></label><label class="f">Unidad<select id="st_u">${UNI_STK.map(u=>`<option ${u===(uni||"bolsas")?"selected":""}>${u}</option>`).join("")}</select></label>
+    <div class="two"><label class="f">Cantidad<input id="st_c" inputmode="decimal" required></label><label class="f">Unidad<select id="st_u" data-lista="uniStk">${[...new Set([...lx("uniStk",UNI_STK),...(uni?[uni]:[])])].map(u=>`<option ${u===(uni||"bolsas")?"selected":""}>${esc(u)}</option>`).join("")}${optAdd()}</select></label>
     ${tipo==="pase"?`<label class="f">Pasar a<select id="st_d">${dest.map(o=>`<option value="${esc(o.id)}">${esc(o.nombre)}</option>`).join("")}</select></label>`:""}
     <label class="f">Fecha<input type="date" id="st_f" value="${hoy()}"></label></div>
     <label class="f">Nota (opcional)<input id="st_n" placeholder="${tipo==="uso"?"Ej: contrapiso planta baja":"Ej: compra en Sarmiento"}"></label>
@@ -4390,7 +4416,7 @@ function stockFormInit(){const W=$("#wStock");if(!W)return;
   const upd=()=>{const t=(document.querySelector("#segTipo [aria-pressed=true]")||{}).dataset;const tipo=t&&(t.t||t.v||t.tipo);const cat=$("#m_cat")?$("#m_cat").value:"";
     W.style.display=(cat==="Materiales"&&(!tipo||tipo==="egreso"))?"flex":"none"};
   const row=()=>{const d=document.createElement("div");d.dataset.srow=1;d.className="row";d.style.cssText="gap:6px;flex-wrap:wrap";
-    d.innerHTML=`<input data-k="mat" list="stMatsMov" placeholder="Material (ej: cemento)" style="flex:2;min-width:140px"><input data-k="cant" inputmode="decimal" placeholder="Cant." style="width:80px"><select data-k="uni" style="width:110px">${UNI_STK.map(u=>`<option>${u}</option>`).join("")}</select>`;$("#m_stkRows").appendChild(d)};
+    d.innerHTML=`<input data-k="mat" list="stMatsMov" placeholder="Material (ej: cemento)" style="flex:2;min-width:140px"><input data-k="cant" inputmode="decimal" placeholder="Cant." style="width:80px"><select data-k="uni" data-lista="uniStk" data-titulo="Unidad" style="width:110px">${lx("uniStk",UNI_STK).map(u=>`<option>${esc(u)}</option>`).join("")}${optAdd()}</select>`;$("#m_stkRows").appendChild(d)};
   if(!$("#stMatsMov")){const dl=document.createElement("datalist");dl.id="stMatsMov";dl.innerHTML=[...new Set((S.stock||[]).filter(e=>e.grupo!=="seg").map(e=>e.material))].map(x=>`<option value="${esc(x)}">`).join("");document.body.appendChild(dl)}
   $("#m_stk").onchange=()=>{const on=$("#m_stk").checked;$("#m_stkRows").style.display=on?"flex":"none";$("#m_stkAdd").style.display=on?"":"none";if(on&&!$("#m_stkRows").children.length)row()};
   $("#m_stkAdd").onclick=row;
