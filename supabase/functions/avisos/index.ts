@@ -215,7 +215,7 @@ async function enviarNovedades(db: any): Promise<number> {
   if (!subs || !subs.length) return 0;
   const sinCel = new Set((vistas || []).filter((v: any) => v.celular === false).map((v: any) => v.user_id));
   // las novedades le llegan solo a Tami
-  const esTami = (p: any) => /^tam(i|ara)\b/i.test(String(p.nombre || "").trim()) || /^tam(i|ara)\b/i.test(String(p.usuario || "").trim());
+  const esTami = (p: any) => p.usuario === "tami"; // solo Tami (la creadora) recibe las novedades
   const admins = (perfiles || []).filter((p: any) => p.rol === "admin" && esTami(p) && !sinCel.has(p.id)).map((p: any) => p.id);
   // agrupar: misma persona, mismo tipo, misma acción y misma obra
   const grupos = new Map<string, any[]>();
