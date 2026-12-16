@@ -2471,6 +2471,7 @@ async function iniciar(session,force){
   sb.channel("cambios").on("postgres_changes",{event:"*",schema:"public"},p=>{if(!(p.table in TABLAS))return;pend.add(p.table);clearTimeout(tm);
     tm=setTimeout(async()=>{const ts=[...pend];pend.clear();for(const t of ts){try{await cargarTabla(t)}catch(e){}}safeRender()},400)}).subscribe();
   iniciarNovedades();
+  cartelAvisos();
 }
 render();
 if(configurado()){
@@ -4196,6 +4197,28 @@ async function activarAvisos(){
     if(r.error)return toast("No se pudo guardar: "+r.error.message);
     S.avisos="on";render();toast("🔔 Avisos activados")}
   catch(e){toast("No se pudieron activar: "+(e.message||e))}}
+/* cartel grande al entrar si el celular no tiene los avisos activados (pedido de Tami 16/12) */
+async function cartelAvisos(){try{
+  if(sessionStorage.getItem("cartelAvisos"))return;
+  const ios=esIOS()&&!instalada();if(!ios&&!soportaPush())return;
+  if(!ios){await estadoAvisos();if(S.avisos==="on")return}
+  if($("#sheetBg").classList.contains("open"))return;
+  sessionStorage.setItem("cartelAvisos","1");
+  const quien=isEnc()?"el recordatorio de la bitácora a las 20:00 y tus pendientes de la agenda":"tus pendientes de la agenda y los recordatorios del día";
+  const cuerpo=ios?`<p style="font-size:16px;margin:0">Para que te lleguen al iPhone, primero instalá la app:</p>
+      <ol style="font-size:16px;margin:0;padding-left:22px;line-height:1.6;text-align:left"><li>En Safari tocá <b>Compartir</b> (el cuadrado con la flecha).</li><li>Elegí <b>“Agregar a inicio”</b>.</li><li>Abrí la app desde ese ícono y tocá <b>Activar</b>.</li></ol>
+      <button class="btn pri" type="button" data-close style="font-size:18px;padding:14px">Entendido</button>`
+    :S.avisos==="denegado"?`<p style="font-size:16px;margin:0">Las notificaciones están bloqueadas en este celular. Entrá a los ajustes del navegador o del celular, permitilas para la app y volvé a entrar.</p>
+      <button class="btn pri" type="button" data-close style="font-size:18px;padding:14px">Entendido</button>`
+    :`<p style="font-size:16px;margin:0">Así te llega al celular ${quien}, aunque tengas la app cerrada.</p>
+      <button class="btn pri" type="button" id="cav_on" style="font-size:18px;padding:14px">🔔 Activar recordatorios</button>
+      <button class="btn" type="button" data-close>Ahora no</button>`;
+  openSheet(`<div style="display:flex;flex-direction:column;gap:14px;text-align:center;padding:8px 4px">
+      <div style="font-size:64px;line-height:1">🔔</div>
+      <h2 style="font-size:26px;margin:0">Activá los recordatorios</h2>${cuerpo}</div>`,
+    sh=>{sh.querySelectorAll("[data-close]").forEach(b=>b.onclick=closeSheet);
+      const on=sh.querySelector("#cav_on");if(on)on.onclick=async()=>{closeSheet();await activarAvisos()}})
+}catch(_){}}
 async function desactivarAvisos(){try{const r=await navigator.serviceWorker.getRegistration();const sub=r&&await r.pushManager.getSubscription();
   if(sub){await sb.from("push_subs").delete().eq("endpoint",sub.endpoint);await sub.unsubscribe()}S.avisos="off";render();toast("Avisos desactivados en este celular")}catch(e){toast(errMsg(e))}}
 
