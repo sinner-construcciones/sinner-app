@@ -2283,7 +2283,7 @@ function vProveedor(){
   const p=S.prov.find(x=>x.id===S.provSel);if(!p)return `<div class="card empty">Elegí un proveedor desde Proveedores.</div>`;
   const c=ctaProv(p),pv=esProv(p),volver=S.provVolver==="contactos"?["contactos","Contactos"]:["proveedores","Proveedores"];
   if(!pv)return `<div class="row between"><button class="btn sm" data-go="contactos">← Contactos</button><button class="btn sm" id="provEdit">Editar datos</button></div>
-  <section class="card" style="display:flex;flex-direction:column;gap:6px"><div class="row between"><h2>${esc(p.nombre)}</h2>${p.rubro?`<span class="pill p-acc">${esc(p.rubro)}</span>`:""}</div>
+  <section class="card" style="display:flex;flex-direction:column;gap:6px"><div class="row between"><h2>${esc(p.nombre)}</h2>${p.tipoContacto==="cliente"?`<span class="pill p-good">Cliente</span>`:""}</div>
     <div class="note">${[p.contacto&&"Contacto: "+p.contacto,p.telefono&&"Tel. "+p.telefono,p.mail,p.cuit&&"CUIT "+p.cuit,p.direccion].filter(Boolean).map(esc).join(" · ")||"Sin datos de contacto"}</div>
     ${p.alias?`<div class="note">Alias / CBU para pagarle: <b>${esc(p.alias)}</b></div>`:""}${p.notas?`<div class="note">${esc(p.notas)}</div>`:""}
     ${contactoBtns(p)}
@@ -2305,7 +2305,7 @@ function vProveedor(){
 }
 function bindProveedor(){
   const p=S.prov.find(x=>x.id===S.provSel);if(!p)return;
-  $("#provEdit").onclick=()=>openProv(p);
+  $("#provEdit").onclick=()=>openProv(p,S.provVolver==="contactos"&&!esProv(p)?false:true);
   const ap=$("#conAProv");if(ap)ap.onclick=async()=>{if(await save("proveedores",p.id,{...provData(p),esProveedor:true}))toast("Ahora también está en Proveedores")};
   const pf=$("#provFac");if(pf)pf.onclick=()=>openFactura(p);
   document.querySelectorAll("[data-fac]").forEach(b=>b.onclick=()=>openFactura(p,(p.facturas||[]).find(f=>f.id===b.dataset.fac)));
@@ -2313,19 +2313,22 @@ function bindProveedor(){
 }
 const provData=p=>{const {id,_por,...rest}=p;return rest};
 function openProv(p,comoProv){
-  const e=!!p;p=p||{nombre:"",esProveedor:comoProv!==false};
+  const e=!!p;p=p||{nombre:"",esProveedor:comoProv!==false};const modoCon=comoProv===false;
+  const tipo0=esProv(p)?"proveedor":(p.tipoContacto==="cliente"?"cliente":"otro");
   openSheet(`<form id="fpv" style="display:flex;flex-direction:column;gap:12px">${sheetHead(e?p.nombre:(esProv(p)?"Nuevo proveedor":"Nuevo contacto"))}
     <div class="two"><label class="f">Nombre o razón social<input id="v_nom" value="${esc(p.nombre)}" required></label>
-    <label class="f">Rubro<input id="v_rub" list="dl_rub" value="${esc(p.rubro||"")}" placeholder="Hierro, placas, corralón…"><datalist id="dl_rub">${["Hierro","Placas / paneles","Corralón","Hormigón","Ferretería","Electricidad","Sanitarios","Aberturas","Fletes","Herramientas"].map(x=>`<option value="${x}"></option>`).join("")}</datalist></label>
+    ${modoCon?"":`<label class="f">Rubro<input id="v_rub" list="dl_rub" value="${esc(p.rubro||"")}" placeholder="Hierro, placas, corralón…"><datalist id="dl_rub">${["Hierro","Placas / paneles","Corralón","Hormigón","Ferretería","Electricidad","Sanitarios","Aberturas","Fletes","Herramientas"].map(x=>`<option value="${x}"></option>`).join("")}</datalist></label>`}
     <label class="f">Persona de contacto<input id="v_con" value="${esc(p.contacto||"")}"></label><label class="f">Teléfono / WhatsApp<input id="v_tel" inputmode="tel" value="${esc(p.telefono||"")}"></label>
     <label class="f">Mail<input id="v_mail" type="email" value="${esc(p.mail||"")}"></label><label class="f">CUIT<input id="v_cuit" value="${esc(p.cuit||"")}"></label>
     <label class="f">Alias o CBU para pagarle<input id="v_alias" value="${esc(p.alias||"")}"></label><label class="f">Dirección<input id="v_dir" value="${esc(p.direccion||"")}"></label></div>
-    <label class="f">Notas<textarea id="v_not" placeholder="Ej: entrega en 48 h, cuenta corriente a 30 días">${esc(p.notas||"")}</textarea></label>
-    <label class="row" style="font-size:14px;font-weight:600;gap:8px"><input type="checkbox" id="v_esprov" ${esProv(p)?"checked":""}> 🚚 Es proveedor <span class="note" style="font-weight:400">(aparece en Proveedores, con facturas y deuda)</span></label>
+    <label class="f">Notas${modoCon?` <span class="note">(se ve en la lista de contactos)</span>`:""}<textarea id="v_not" placeholder="${modoCon?"Ej: el de las placas del techo":"Ej: entrega en 48 h, cuenta corriente a 30 días"}">${esc(p.notas||"")}</textarea></label>
+    ${modoCon?`<div class="f" style="display:flex;flex-direction:column;gap:6px;font-size:13px;font-weight:600;color:var(--muted)">¿Es cliente o proveedor?<div class="chips" id="v_tipo" style="margin:0">${[["proveedor","🚚 Proveedor"],["cliente","🤝 Cliente"],["otro","Otro"]].map(([k,t])=>`<button type="button" class="chip" data-tipo="${k}" aria-pressed="${tipo0===k}">${t}</button>`).join("")}</div><span class="note" style="font-weight:400;margin:0">Si es proveedor también aparece en Proveedores, con facturas y deuda.</span></div>`
+    :`<label class="row" style="font-size:14px;font-weight:600;gap:8px"><input type="checkbox" id="v_esprov" ${esProv(p)?"checked":""}> 🚚 Es proveedor <span class="note" style="font-weight:400">(aparece en Proveedores, con facturas y deuda)</span></label>`}
     ${footBtns(e&&!pagosProv(p).length&&!(p.facturas||[]).length)}</form>`,sh=>{
     wireCommon(sh,"proveedores",p.id);
+    let tipo=tipo0;sh.querySelectorAll("[data-tipo]").forEach(b=>b.onclick=()=>{tipo=b.dataset.tipo;sh.querySelectorAll("[data-tipo]").forEach(x=>x.setAttribute("aria-pressed",x===b))});
     $("#fpv").onsubmit=async ev=>{ev.preventDefault();const n=$("#v_nom").value.trim();if(!n)return toast("Falta el nombre");
-      const d={...(e?provData(p):{}),nombre:n,rubro:$("#v_rub").value.trim(),contacto:$("#v_con").value.trim(),telefono:$("#v_tel").value.trim(),mail:$("#v_mail").value.trim(),cuit:$("#v_cuit").value.trim(),alias:$("#v_alias").value.trim(),direccion:$("#v_dir").value.trim(),notas:$("#v_not").value.trim(),esProveedor:$("#v_esprov").checked,creado:p.creado};
+      const d={...(e?provData(p):{}),nombre:n,rubro:$("#v_rub")?$("#v_rub").value.trim():(p.rubro||""),contacto:$("#v_con").value.trim(),telefono:$("#v_tel").value.trim(),mail:$("#v_mail").value.trim(),cuit:$("#v_cuit").value.trim(),alias:$("#v_alias").value.trim(),direccion:$("#v_dir").value.trim(),notas:$("#v_not").value.trim(),esProveedor:modoCon?tipo==="proveedor":$("#v_esprov").checked,tipoContacto:modoCon?tipo:(p.tipoContacto||""),creado:p.creado};
       if(await save("proveedores",p.id,d)){closeSheet();toast(d.esProveedor?"Proveedor guardado":"Contacto guardado")}};
   });
 }
@@ -2333,7 +2336,7 @@ function openProv(p,comoProv){
 function contactoBtns(p){const t=normTel(p.telefono||"");if(!t)return "";
   return `<div class="row" style="gap:6px;margin-top:4px"><a class="btn sm" style="text-decoration:none;color:inherit" href="tel:${esc(p.telefono.replace(/[^\d+]/g,""))}">📞 Llamar</a><a class="btn sm" style="text-decoration:none;color:inherit" href="https://wa.me/${esc(t)}" target="_blank" rel="noopener">💬 WhatsApp</a></div>`}
 function contactosTodos(){
-  return [...S.prov.map(p=>({k:esProv(p)?"prov":"otro",id:p.id,nombre:p.nombre||"",rubro:p.rubro||"",tel:p.telefono||"",per:p.contacto||""})),
+  return [...S.prov.map(p=>({k:esProv(p)?"prov":(p.tipoContacto==="cliente"?"cli":"otro"),ficha:true,id:p.id,nombre:p.nombre||"",rubro:p.rubro||"",nota:(p.notas||"").split("\n")[0],tel:p.telefono||"",per:p.contacto||""})),
     ...cliConfirmados().map(c=>({k:"cli",id:c.id,nombre:c.nombre||"",rubro:"Cliente",tel:c.telefono||"",per:""}))].sort((a,b)=>a.nombre.localeCompare(b.nombre))}
 const CON_TIPOS=[["todos","Todos"],["prov","Proveedores"],["otro","Otros contactos"],["cli","Clientes"]];
 function vContactos(){
@@ -2341,9 +2344,9 @@ function vContactos(){
   const tag={prov:`<span class="pill p-acc">Proveedor</span>`,cli:`<span class="pill p-good">Cliente</span>`,otro:""};
   return `<div class="row between"><h2>📇 Contactos</h2><button class="btn pri sm" data-new-con>+ Contacto</button></div>
   <p class="note" style="margin:0 0 8px">Teléfonos de proveedores, clientes y cualquier otro contacto de la empresa. Al cargar un pago podés elegir a quién se le pagó, y si un contacto pasa a ser proveedor lo marcás y aparece en Proveedores.</p>
-  <input id="conQ" type="search" placeholder="🔎 Buscar por nombre, rubro o teléfono" value="${esc(S.filt.conQ||"")}" style="width:100%;margin-bottom:8px">
+  <input id="conQ" type="search" placeholder="🔎 Buscar por nombre, nota o teléfono" value="${esc(S.filt.conQ||"")}" style="width:100%;margin-bottom:8px">
   <div class="chips">${CON_TIPOS.map(([k,t])=>`<button class="chip" aria-pressed="${f===k}" data-cont="${k}">${t}</button>`).join("")}</div>
-  <div class="list" id="conList">${L.map(c=>`<button class="item" ${c.k==="cli"?`data-cli="${esc(c.id)}"`:`data-con="${esc(c.id)}"`} data-q="${esc(norm([c.nombre,c.rubro,c.tel,c.per].join(" ")))}"><span class="t">${esc(c.nombre)}</span><span class="s">${esc([c.k==="cli"?"":c.rubro,c.per,c.tel].filter(Boolean).join(" · ")||"Sin teléfono")}</span><span class="m">${tag[c.k]}</span></button>`).join("")||`<div class="empty">Todavía no hay contactos. Por ejemplo: el de las placas del techo, el de las aberturas.</div>`}</div>`;
+  <div class="list" id="conList">${L.map(c=>`<button class="item" ${c.ficha?`data-con="${esc(c.id)}"`:`data-cli="${esc(c.id)}"`} data-q="${esc(norm([c.nombre,c.rubro,c.nota,c.tel,c.per].join(" ")))}"><span class="t">${esc(c.nombre)}</span><span class="s">${esc([c.nota||(c.k==="prov"?c.rubro:""),c.per,c.tel].filter(Boolean).join(" · ")||"Sin teléfono")}</span><span class="m">${tag[c.k]}</span></button>`).join("")||`<div class="empty">Todavía no hay contactos. Por ejemplo: el de las placas del techo, el de las aberturas.</div>`}</div>`;
 }
 function bindContactos(V){
   V.querySelectorAll("[data-cont]").forEach(b=>b.onclick=()=>{S.filt.conT=b.dataset.cont;render()});
