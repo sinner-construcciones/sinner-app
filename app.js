@@ -316,6 +316,7 @@ function bitDias(obras,desde,hasta){
   return out}
 function vBitacora(){
   const ob=S.filt.bobra||"todas",mes=S.filt.bmes||hoy().slice(0,7),tip=S.filt.btipo||"";
+  const termB=sortObras(S.obras).filter(o=>!o.id.startsWith("_")&&o.estado==="Terminada"),verTerm=!!S.filt.bterm||termB.some(o=>o.id===ob);
   const obras=(ob==="todas"?S.obras.filter(o=>!o.id.startsWith("_")&&o.estado!=="Terminada"):S.obras.filter(o=>o.id===ob));
   const [y,m]=mes.split("-").map(Number);const fin=new Date(y,m,0).getDate();
   const D=mes==="todo"?[]:bitDias(obras,mes+"-01",mes+"-"+String(fin).padStart(2,"0"));
@@ -330,7 +331,9 @@ function vBitacora(){
   const faltan=D.filter(d=>d.est==="sin"&&d.fecha<hoy()).sort((a,b)=>b.fecha.localeCompare(a.fecha)),obrasVis=new Set(D.map(d=>d.obra)).size;
   const filas=[...L.slice(0,300).map(b=>({f:b.fecha,h:bitFila(b)})),...(tip===""&&mes!=="todo"?faltan.map(d=>({f:d.fecha,h:bitFilaSin(d)})):[])].sort((a,b)=>b.f.localeCompare(a.f)||(a.h.includes("bsinRow")?1:-1));
   return `<div class="row between"><h2>Bitácora de obra</h2>${isEnc()?"":`<button class="btn sm" id="bit_print">🖨️ Imprimir resumen</button>`}</div>
-  <div class="chips"><button class="chip" aria-pressed="${ob==="todas"}" data-bobra="todas">Todas</button>${sortObras(S.obras).filter(o=>!o.id.startsWith("_")&&(o.estado!=="Terminada"||o.id===ob)).map(o=>`<button class="chip" aria-pressed="${ob===o.id}" data-bobra="${esc(o.id)}">${esc(o.nombre)}</button>`).join("")}</div>
+  <div class="chips"><button class="chip" aria-pressed="${ob==="todas"}" data-bobra="todas">Todas</button>${sortObras(S.obras).filter(o=>!o.id.startsWith("_")&&o.estado!=="Terminada").map(o=>`<button class="chip" aria-pressed="${ob===o.id}" data-bobra="${esc(o.id)}">${esc(o.nombre)}</button>`).join("")}</div>
+  ${!isEnc()&&termB.length?`<button class="btn sm" aria-pressed="${verTerm}" data-bterm style="align-self:flex-start">🗂️ ${verTerm?"Ocultar":"Ver"} obras terminadas (${termB.length})</button>`:""}
+  ${verTerm&&termB.length?`<div class="card" style="display:flex;flex-direction:column;gap:6px;background:var(--bg)"><div class="note" style="margin:0">Archivo de obras terminadas: tocá una para ver su bitácora.</div><div class="chips">${termB.map(o=>`<button class="chip" aria-pressed="${ob===o.id}" data-bobra="${esc(o.id)}">${esc(o.nombre)}</button>`).join("")}</div></div>`:""}
   <label class="f">Mes<select id="bit_mes"><option value="todo" ${mes==="todo"?"selected":""}>Todos los meses</option>${meses.map(x=>`<option value="${x}" ${x===mes?"selected":""}>${esc(mlabel(x))}</option>`).join("")}</select></label>
   ${mes!=="todo"?`<section class="card" style="display:flex;flex-direction:column;gap:8px">
     <div class="row between"><b>${ob==="todas"?"Todas las obras en curso":esc(obraNombre(ob))} · ${esc(mlabel(mes))}</b><b style="font-size:20px;color:${pct===null?"var(--muted)":pct>=80?"var(--good)":pct>=60?"var(--warn)":"var(--bad)"}">${pct===null?"—":pct+"%"}</b></div>
@@ -984,6 +987,7 @@ function bindView(v){
   V.querySelectorAll("[data-encv]").forEach(b=>b.onclick=()=>{S.filt.encv=b.dataset.encv;render()});
   V.querySelectorAll("[data-oh]").forEach(b=>b.onclick=()=>{S.filt.oh=b.dataset.oh;render()});
   V.querySelectorAll("[data-bobra]").forEach(b=>b.onclick=()=>{S.filt.bobra=b.dataset.bobra;S.filt.btipo="";render()});
+  V.querySelectorAll("[data-bterm]").forEach(b=>b.onclick=()=>{const on=b.getAttribute("aria-pressed")!=="true";S.filt.bterm=on;if(!on&&S.obras.some(o=>o.id===S.filt.bobra&&o.estado==="Terminada"))S.filt.bobra="todas";render()});
   const bpr=V.querySelector("#bit_print");if(bpr)bpr.onclick=openResumenBit;
   const br=V.querySelector("#bit_rec");if(br)br.onclick=openRecordatorios;
   const cmg=V.querySelector("#catMig");if(cmg)cmg.onclick=migrarCategorias;
