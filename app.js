@@ -152,8 +152,8 @@ function saldoObra(o,r){const ad=adicDe(o);if(!o.contratoUsd&&!ad.usd&&!ad.ars)r
 const aUsd=n=>{const b=num(S.cfg.cotizacion);return b?"≈ "+fmtU(Math.round(n/b)):""};
 
 /* ---------- navegación ---------- */
-const VERSION="16/12 16:16";
-const VIEWS=["tarjetas","usd","fede","portada","inicio","cierre","empresa","sueldos","legajo","clientes","cliente","proveedores","proveedor","contactos","caja","jornales","bitacora","obras","presupuestos","buscar","encargados","proyeccion","agenda","sec-inicio","sec-dinero","sec-obras","sec-personal","sec-empresa","sec-admin","ms","msd","general","pronto","stock","posibles","posible","fijos","planilla","seguridad"];
+const VERSION="16/12 16:20";
+const VIEWS=["tarjetas","usd","fede","portada","inicio","cierre","empresa","sueldos","legajo","clientes","cliente","proveedores","proveedor","contactos","archivos","caja","jornales","bitacora","obras","presupuestos","buscar","encargados","proyeccion","agenda","sec-inicio","sec-dinero","sec-obras","sec-personal","sec-empresa","sec-admin","ms","msd","general","pronto","stock","posibles","posible","fijos","planilla","seguridad"];
 const VIEWS_ENC=["portada","inicio","caja","cierre","jornales","bitacora","agenda","stock"];
 const isEnc=()=>S.rol==="encargado";
 /* Tami (usuario tami) es la única que hace copias, importa archivos, maneja usuarios y cambia los ajustes */
@@ -189,7 +189,7 @@ function render(){
   else if(S.stale) top=`<div class="banner">Todavía no se pudo traer la información. Revisá la conexión; lo que ves puede estar desactualizado.</div>`;
   const sc=!enc&&!v.startsWith("sec-")?seccionDe(v):null;
   if(sc)top+=`<button class="btn sm" data-secback="${sc}" style="margin-bottom:6px;width:auto;align-self:flex-start;justify-self:start">‹ ${esc(SECC[sc][1])}</button>`;
-  el.innerHTML = top + ({tarjetas:vTarjetas,fijos:vFijos,planilla:vPlanilla,usd:vUsd,fede:vFede,cierre:vCierre,portada:vPortada,inicio:enc?vInicioEnc:vInicio,caja:vCaja,jornales:vJornales,bitacora:vBitacora,obras:vObras,presupuestos:vPresupuestos,buscar:vBuscar,"sec-inicio":()=>vSeccion("inicio"),"sec-dinero":()=>vSeccion("dinero"),"sec-obras":()=>vSeccion("obras"),"sec-personal":()=>vSeccion("personal"),"sec-empresa":()=>vSeccion("empresa"),"sec-admin":()=>vSeccion("admin"),ms:vMS,msd:vMSD,general:vGeneral,pronto:vPronto,stock:vStock,seguridad:vSeguridad,encargados:vEncargados,proyeccion:vProyeccion,agenda:vAgenda,empresa:vEmpresa,sueldos:vSueldos,legajo:vLegajo,posibles:vPosibles,posible:vPosible,clientes:vClientes,cliente:vCliente,proveedores:vProveedores,proveedor:vProveedor,contactos:vContactos}[v])();
+  el.innerHTML = top + ({archivos:vArchivos,tarjetas:vTarjetas,fijos:vFijos,planilla:vPlanilla,usd:vUsd,fede:vFede,cierre:vCierre,portada:vPortada,inicio:enc?vInicioEnc:vInicio,caja:vCaja,jornales:vJornales,bitacora:vBitacora,obras:vObras,presupuestos:vPresupuestos,buscar:vBuscar,"sec-inicio":()=>vSeccion("inicio"),"sec-dinero":()=>vSeccion("dinero"),"sec-obras":()=>vSeccion("obras"),"sec-personal":()=>vSeccion("personal"),"sec-empresa":()=>vSeccion("empresa"),"sec-admin":()=>vSeccion("admin"),ms:vMS,msd:vMSD,general:vGeneral,pronto:vPronto,stock:vStock,seguridad:vSeguridad,encargados:vEncargados,proyeccion:vProyeccion,agenda:vAgenda,empresa:vEmpresa,sueldos:vSueldos,legajo:vLegajo,posibles:vPosibles,posible:vPosible,clientes:vClientes,cliente:vCliente,proveedores:vProveedores,proveedor:vProveedor,contactos:vContactos}[v])();
   bindView(v);
   $("main").scrollTop = render.lastV===v? $("main").scrollTop : 0; render.lastV=v;
 }
@@ -937,6 +937,7 @@ function bindView(v){
   if(v==="planilla")bindPlanilla(V);
   if(v==="agenda")bindAgenda(V);
   if(v.startsWith("sec-"))bindSeccion(V);
+  if(v==="archivos")bindArchivos2(V);
   if(v==="ms"||v==="msd")bindMS(V);
   if(v==="stock")bindStock(V);
   if(v==="general"){const g=V.querySelector("#gen_mes");if(g)g.onchange=()=>{S.filt.genmes=g.value;render()}}
@@ -1245,7 +1246,7 @@ function openMov(m,preset){
     $("#m_cat").addEventListener("change",upd);
     const comp={f:null};
     if($("#m_comp"))$("#m_comp").onchange=ev=>{const f=ev.target.files[0];if(!f)return;comp.f=f;$("#m_compInfo").textContent="✅ "+f.name};
-    if($("#m_compVer"))$("#m_compVer").onclick=async()=>{const u=(await urlsFotos([m.comprobante]))[m.comprobante];if(u)window.open(u,"_blank");else toast("No se pudo abrir el comprobante")};
+    if($("#m_compVer"))$("#m_compVer").onclick=()=>abrirFirmado(async()=>(await urlsFotos([m.comprobante]))[m.comprobante]);
     if($("#m_ingDe")){$("#m_ingDe").addEventListener("change",upd);$("#m_caja").addEventListener("change",upd)}
     if(isEnc()&&!["egreso","ingreso"].includes(st.tipo))st.tipo="egreso";
     $("#m_enusd").onchange=ev=>{st.enUsd=ev.target.checked;upd();calc()};
@@ -1789,6 +1790,163 @@ async function openUsers(){if(!soloTami())return;
   });
 }
 
+// Abre un archivo privado: la pestaña se abre en el mismo toque (si no, el navegador la bloquea) y, si igual no se pudo, ofrece un botón.
+function abrirFirmado(getUrl){const w=window.open("","_blank");Promise.resolve().then(getUrl).catch(()=>null).then(u=>{
+  if(!u){if(w)w.close();return toast("No se pudo abrir el archivo. Revisá la conexión y probá de nuevo.")}
+  if(w&&!w.closed){try{w.location=u;return}catch(_){}}
+  openSheet(`<div style="display:flex;flex-direction:column;gap:10px">${sheetHead("Archivo listo")}<a class="btn pri" href="${esc(u)}" target="_blank" rel="noopener">Abrir archivo</a></div>`,sh=>{sh.querySelector("[data-close]").onclick=closeSheet;sh.querySelector("a").addEventListener("click",()=>setTimeout(closeSheet,300))})})}
+/* ---------- Archivos (tipo Drive, solo administración) ---------- */
+// Bucket privado "archivos" (SQL 21: solo rol admin). Las carpetas son prefijos; una carpeta vacía guarda un ".carpeta".
+// Nombres: Storage solo acepta ASCII, así que lo demás se guarda como !<hex>; y se muestra decodificado.
+const AR_B="archivos",AR_DIR=".carpeta";
+const arEnc=s=>[...String(s)].map(c=>/[A-Za-z0-9_.()-]/.test(c)?c:"!"+c.codePointAt(0).toString(16)+";").join("");
+const arDec=s=>String(s).replace(/!([0-9a-f]+);/g,(_,h)=>String.fromCodePoint(parseInt(h,16)));
+function arInfo(name){const m=/^(\d{10,})-([^_]*)_(.+)$/.exec(name);return m?{nombre:arDec(m[3]),quien:arDec(m[2]),ts:+m[1]}:{nombre:arDec(name),quien:"",ts:0}}
+const arIcon=n=>{const e=(n.split(".").pop()||"").toLowerCase();return e==="pdf"?"📄":["xls","xlsx","csv","ods"].includes(e)?"📊":["doc","docx","odt","txt","rtf"].includes(e)?"📝":["jpg","jpeg","png","heic","webp","gif"].includes(e)?"🖼️":["dwg","dxf"].includes(e)?"📐":["zip","rar","7z"].includes(e)?"🗜️":"📎"};
+const arCarpNom=p=>p?arDec(p.replace(/\/$/,"").split("/").pop()):"Archivos";
+S.ar={path:"",dirs:{},cnt:{},all:null,q:""};
+async function arList(prefix){
+  const out={folders:[],files:[]};let off=0;
+  for(;;){const {data,error}=await sb.storage.from(AR_B).list(prefix.replace(/\/$/,""),{limit:1000,offset:off,sortBy:{column:"name",order:"asc"}});
+    if(error)throw error;(data||[]).forEach(x=>{if(!x.id)out.folders.push(prefix+x.name+"/");else if(x.name!==AR_DIR&&!x.name.startsWith("."))out.files.push({path:prefix+x.name,name:x.name,size:x.metadata?.size||0,creado:x.created_at||"",...arInfo(x.name)})});
+    if(!data||data.length<1000)break;off+=1000}
+  out.files.sort((a,b)=>(b.ts||0)-(a.ts||0)||a.nombre.localeCompare(b.nombre));
+  out.folders.sort((a,b)=>arCarpNom(a).localeCompare(arCarpNom(b),"es"));return out}
+// Links firmados por adelantado: así "Ver" y "Bajar" son enlaces de verdad y abren también desde el iPhone (sin ventanas bloqueadas).
+async function arFirmar(files){
+  const paths=files.map(f=>f.path);if(!paths.length)return;
+  try{const {data}=await sb.storage.from(AR_B).createSignedUrls(paths,3600);(data||[]).forEach(r=>{const f=files.find(x=>x.path===r.path);if(f&&r.signedUrl)f.ver=r.signedUrl})}catch(_){}
+  await Promise.all(files.map(async f=>{try{const {data}=await sb.storage.from(AR_B).createSignedUrl(f.path,3600,{download:f.nombre});if(data?.signedUrl)f.bajar=data.signedUrl}catch(_){}}))}
+async function arCargar(prefix){
+  S.ar.dirs[prefix]={loading:true,folders:[],files:[]};
+  try{const d=await arList(prefix);await arFirmar(d.files);S.ar.dirs[prefix]={...d,t:Date.now()};
+    await Promise.all(d.folders.map(async f=>{try{const x=await arList(f);S.ar.cnt[f]={a:x.files.length,c:x.folders.length}}catch(_){}}))}
+  catch(e){S.ar.dirs[prefix]={error:String(e?.message||e),folders:[],files:[]}}
+  if(cur()==="archivos")safeRender()}
+function arRecargar(){S.ar.dirs={};S.ar.cnt={};S.ar.all=null;arCargar(S.ar.path)}
+async function arWalk(prefix){const d=await arList(prefix),r={folders:[...d.folders],files:[...d.files],marcas:[]};
+  const {data}=await sb.storage.from(AR_B).list(prefix.replace(/\/$/,""),{limit:1000});(data||[]).forEach(x=>{if(x.id&&x.name===AR_DIR)r.marcas.push(prefix+x.name)});
+  for(const f of d.folders){const s=await arWalk(f);r.folders.push(...s.folders);r.files.push(...s.files);r.marcas.push(...s.marcas)}return r}
+function arFileRow(f,conCarpeta){
+  const sub=`${fmtKB(f.size)} · ${esc(f.ts?fdate(new Date(f.ts-180*60000).toISOString().slice(0,10)):f.creado?fdate(f.creado.slice(0,10)):"")}${f.quien?" · "+esc(f.quien):""}${conCarpeta?` · 📁 ${esc(f.path.split("/").slice(0,-1).map(arDec).join(" › ")||"Archivos")}`:""}`;
+  return `<div class="item" style="cursor:default;grid-template-columns:auto minmax(0,1fr) auto;align-items:center;gap:12px">
+    <span style="font-size:26px" aria-hidden="true">${arIcon(f.nombre)}</span>
+    <span style="overflow-wrap:anywhere"><span class="t">${esc(f.nombre)}</span><br><span class="s">${sub}</span></span>
+    <span style="display:flex;gap:6px">${f.bajar?`<a class="btn sm" href="${esc(f.bajar)}" download="${esc(f.nombre)}">⬇ Bajar</a>`:`<button class="btn sm" type="button" data-arfail>⬇ Bajar</button>`}<button class="btn sm" type="button" data-armas="${esc(f.path)}" aria-label="Más opciones de ${esc(f.nombre)}">⋯</button></span></div>`}
+function arFolderRow(p){const c=S.ar.cnt[p],n=arCarpNom(p);
+  const sub=c?[c.a?`${c.a} archivo${c.a===1?"":"s"}`:"",c.c?`${c.c} carpeta${c.c===1?"":"s"}`:""].filter(Boolean).join(" · ")||"Vacía":"…";
+  return `<div class="item" style="cursor:default;grid-template-columns:minmax(0,1fr) auto;align-items:center;gap:8px">
+    <button type="button" data-arcd="${esc(p)}" style="display:flex;align-items:center;gap:12px;background:none;border:0;padding:0;text-align:left;cursor:pointer;color:inherit;font:inherit;min-width:0"><span style="font-size:28px" aria-hidden="true">📁</span><span style="overflow-wrap:anywhere"><span class="t">${esc(n)}</span><br><span class="s">${esc(sub)}</span></span></button>
+    <span style="display:flex;gap:6px"><button class="btn sm" type="button" data-arcd="${esc(p)}" aria-label="Abrir ${esc(n)}">›</button><button class="btn sm" type="button" data-arfol="${esc(p)}" aria-label="Más opciones de la carpeta ${esc(n)}">⋯</button></span></div>`}
+function arBody(){
+  const q=norm(S.ar.q.trim());
+  if(q.length>=2){if(!S.ar.all)return `<div class="empty">Buscando en todas las carpetas…</div>`;
+    const r=S.ar.all.files.filter(f=>norm(f.nombre).includes(q));
+    return `<section class="card" style="display:flex;flex-direction:column;gap:8px"><h3 style="margin:0">Resultados (${r.length})</h3>${r.length?`<div class="list">${r.map(f=>arFileRow(f,true)).join("")}</div>`:`<div class="empty">No hay archivos con ese nombre.</div>`}</section>`}
+  const D=S.ar.dirs[S.ar.path];
+  if(!D||D.loading)return `<div class="card empty">Cargando archivos…</div>`;
+  if(D.error)return `<div class="banner">No se pudieron leer los archivos (${esc(D.error)}). Revisá la conexión y tocá ↻ Actualizar.</div>`;
+  const raiz=!S.ar.path;
+  if(!D.folders.length&&!D.files.length)return `<div class="card empty">${raiz?"Todavía no hay nada. Empezá con “+ Nueva carpeta” o “⬆ Subir archivos”.":"Esta carpeta está vacía. Tocá “⬆ Subir archivos” para agregar."}</div>`;
+  return `${D.folders.length?`<section class="card" style="display:flex;flex-direction:column;gap:8px"><h3 style="margin:0">Carpetas</h3><div class="list">${D.folders.map(arFolderRow).join("")}</div></section>`:""}
+  ${D.files.length?`<section class="card" style="display:flex;flex-direction:column;gap:8px"><h3 style="margin:0">${raiz?"Archivos sueltos":"Archivos"} (${D.files.length})</h3><div class="list">${D.files.map(f=>arFileRow(f)).join("")}</div></section>`:""}`}
+function vArchivos(){
+  if(isEnc())return `<div class="card empty">Esta sección es solo para administración.</div>`;
+  const p=S.ar.path,D=S.ar.dirs[p];
+  if(!D||(!D.loading&&Date.now()-(D.t||0)>50*60000&&!D.error))arCargar(p);
+  const partes=p?p.replace(/\/$/,"").split("/"):[];
+  const migas=partes.length?`<div class="row" style="gap:4px;flex-wrap:wrap;font-size:14px;color:var(--muted);margin-bottom:2px"><button type="button" class="btn sm" data-arcd="">📁 Archivos</button>${partes.map((x,i)=>` › ${i===partes.length-1?`<b>${esc(arDec(x))}</b>`:`<button type="button" class="btn sm" data-arcd="${esc(partes.slice(0,i+1).join("/")+"/")}">${esc(arDec(x))}</button>`}`).join("")}</div>`:"";
+  return `${migas}<div class="row between" style="align-items:center"><h2 style="margin:0">📁 ${esc(arCarpNom(p))}</h2><button type="button" class="btn sm" id="arRef">↻ Actualizar</button></div>
+  ${p?"":`<p class="note" style="margin:4px 0 0">Solo lo ven los administradores. Armá carpetas, subí presupuestos o lo que sea y bajalos cuando quieras pasarlos al Drive. Máximo 50 MB por archivo.</p>`}
+  <div class="row" style="gap:8px;flex-wrap:wrap;margin:10px 0"><label class="btn pri sm" style="cursor:pointer">⬆ Subir archivos<input type="file" id="arUp" multiple style="display:none"></label><button type="button" class="btn sm" id="arNew">+ Nueva carpeta</button>${p?`<button type="button" class="btn sm" id="arZip">⬇ Bajar toda la carpeta (.zip)</button>`:""}</div>
+  <input id="arQ" type="search" placeholder="🔎 Buscar archivo por nombre (en todas las carpetas)" value="${esc(S.ar.q)}" style="width:100%;margin-bottom:10px" autocomplete="off">
+  <div id="arBody" style="display:flex;flex-direction:column;gap:10px">${arBody()}</div>`}
+function arBindRows(V){
+  V.querySelectorAll("[data-arcd]").forEach(b=>b.onclick=()=>{S.ar.path=b.dataset.arcd;S.ar.q="";render()});
+  V.querySelectorAll("[data-arfail]").forEach(b=>b.onclick=()=>{toast("No se pudo preparar el archivo. Probá con ↻ Actualizar; si sigue, avisá.");arRecargar()});
+  V.querySelectorAll("[data-armas]").forEach(b=>b.onclick=()=>arMenuArchivo(b.dataset.armas));
+  V.querySelectorAll("[data-arfol]").forEach(b=>b.onclick=()=>arMenuCarpeta(b.dataset.arfol))}
+function arPintarBody(){const B=$("#arBody");if(!B)return;B.innerHTML=arBody();arBindRows(B)}
+function bindArchivos2(V){
+  arBindRows(V);
+  $("#arRef").onclick=arRecargar;
+  const q=$("#arQ");q.oninput=()=>{S.ar.q=q.value;clearTimeout(q._t);q._t=setTimeout(async()=>{
+    if(norm(S.ar.q.trim()).length>=2&&!S.ar.all){arPintarBody();try{const w=await arWalk("");await arFirmar(w.files);S.ar.all=w}catch(e){S.ar.all={files:[],folders:[]};toast("No se pudo buscar")}}
+    arPintarBody()},300)};
+  const up=$("#arUp");up.onchange=async()=>{const fs=[...up.files];if(!fs.length)return;let ok=0,bad=[];const quien=arEnc(S.perfil?.nombre||"").replace(/_/g,"!5f;"),p=S.ar.path;
+    busy(`Subiendo 1 de ${fs.length}…`);
+    for(const [i,f] of fs.entries()){busyMsg(`Subiendo ${i+1} de ${fs.length}…`);
+      if(f.size>50*1048576){bad.push(f.name+" (pesa más de 50 MB)");continue}
+      const {error}=await sb.storage.from(AR_B).upload(`${p}${Date.now()+i}-${quien}_${arEnc(f.name)}`,f,{contentType:f.type||"application/octet-stream",upsert:false});
+      error?bad.push(f.name):ok++}
+    busyEnd(!bad.length,bad.length?`Subidos ${ok} de ${fs.length}`:"Listo");
+    if(bad.length)arAviso("Algunos archivos no se subieron",`<p>Se subieron ${ok}. Estos no:</p><ul>${bad.map(x=>`<li>${esc(x)}</li>`).join("")}</ul>`);else toast(`${ok} archivo${ok===1?"":"s"} subido${ok===1?"":"s"}`);
+    arRecargar()};
+  $("#arNew").onclick=()=>arPedirNombre("Nueva carpeta","",async n=>{
+    const {error}=await sb.storage.from(AR_B).upload(`${S.ar.path}${arEnc(n)}/${AR_DIR}`,new Blob(["carpeta"],{type:"text/plain"}),{contentType:"text/plain",upsert:true});
+    if(error)return toast("No se pudo crear la carpeta");toast("Carpeta creada");arRecargar()});
+  const z=$("#arZip");if(z)z.onclick=()=>arZip(S.ar.path)}
+function arAviso(t,html){openSheet(`<div style="display:flex;flex-direction:column;gap:10px">${sheetHead(t)}${html}</div>`,sh=>sh.querySelector("[data-close]").onclick=closeSheet)}
+function arPedirNombre(t,val,fn){openSheet(`<div style="display:flex;flex-direction:column;gap:10px">${sheetHead(t)}<input id="arNom" value="${esc(val)}" placeholder="Nombre" autocomplete="off"><button class="btn pri" id="arNomOk">Guardar</button></div>`,sh=>{
+  sh.querySelector("[data-close]").onclick=closeSheet;const go=()=>{const n=$("#arNom").value.trim().replace(/\//g,"-");if(!n)return toast("Poné un nombre");closeSheet();fn(n)};
+  $("#arNomOk").onclick=go;$("#arNom").onkeydown=e=>{if(e.key==="Enter")go()};setTimeout(()=>$("#arNom").focus(),50)})}
+function arBuscarFile(path){for(const D of Object.values(S.ar.dirs))for(const f of D.files||[])if(f.path===path)return f;return (S.ar.all?.files||[]).find(f=>f.path===path)}
+function arMenuArchivo(path){const f=arBuscarFile(path);if(!f)return;
+  openSheet(`<div style="display:flex;flex-direction:column;gap:10px">${sheetHead(f.nombre)}
+    ${f.ver?`<a class="btn" href="${esc(f.ver)}" target="_blank" rel="noopener">👁 Ver</a>`:`<button class="btn" data-arfail>👁 Ver</button>`}
+    ${f.bajar?`<a class="btn" href="${esc(f.bajar)}" download="${esc(f.nombre)}">⬇ Bajar</a>`:""}
+    <button class="btn" id="arRen">✏️ Cambiar nombre</button><button class="btn" id="arMov">📂 Mover a otra carpeta</button><button class="btn danger" id="arDel">🗑 Borrar</button></div>`,sh=>{
+    sh.querySelector("[data-close]").onclick=closeSheet;
+    const fb=sh.querySelector("[data-arfail]");if(fb)fb.onclick=()=>{closeSheet();toast("No se pudo preparar el archivo. Probá con ↻ Actualizar; si sigue, avisá.");arRecargar()};
+    sh.querySelectorAll("a").forEach(a=>a.addEventListener("click",()=>setTimeout(closeSheet,300)));
+    $("#arRen").onclick=()=>{const dot=f.nombre.lastIndexOf("."),ext=dot>0?f.nombre.slice(dot):"";arPedirNombre("Cambiar nombre",f.nombre,async n=>{
+      if(ext&&!n.toLowerCase().endsWith(ext.toLowerCase()))n+=ext;const dir=path.slice(0,path.lastIndexOf("/")+1),pre=f.name.slice(0,f.name.length-arEnc(f.nombre).length);
+      const {error}=await sb.storage.from(AR_B).move(path,dir+(pre||`${Date.now()}-_`)+arEnc(n));toast(error?"No se pudo cambiar el nombre":"Nombre cambiado");arRecargar()})};
+    $("#arMov").onclick=async()=>{busy("Buscando carpetas…");let w;try{w=await arWalk("")}catch(e){busyEnd(false,"No se pudo");return}busyHide();
+      const dir=path.slice(0,path.lastIndexOf("/")+1),ops=["",...w.folders].filter(x=>x!==dir);
+      openSheet(`<div style="display:flex;flex-direction:column;gap:10px">${sheetHead("Mover “"+f.nombre+"”")}<select id="arDest">${ops.map(x=>`<option value="${esc(x)}">📁 ${esc(x?x.replace(/\/$/,"").split("/").map(arDec).join(" › "):"Archivos (afuera de todo)")}</option>`).join("")}</select><button class="btn pri" id="arMovOk">Mover acá</button></div>`,sh2=>{
+        sh2.querySelector("[data-close]").onclick=closeSheet;
+        $("#arMovOk").onclick=async()=>{const d=$("#arDest").value;closeSheet();const {error}=await sb.storage.from(AR_B).move(path,d+f.name);toast(error?"No se pudo mover":"Archivo movido");arRecargar()}})};
+    $("#arDel").onclick=async e=>{const b=e.currentTarget;if(!b.dataset.sure){b.dataset.sure=1;b.textContent="¿Seguro? Tocá de nuevo para borrar";return}
+      closeSheet();const {error}=await sb.storage.from(AR_B).remove([path]);toast(error?"No se pudo borrar":"Archivo borrado");arRecargar()}})}
+function arMenuCarpeta(p){const n=arCarpNom(p);
+  openSheet(`<div style="display:flex;flex-direction:column;gap:10px">${sheetHead("📁 "+n)}
+    <button class="btn" id="arFz">⬇ Bajar toda la carpeta (.zip)</button><button class="btn" id="arFr">✏️ Cambiar nombre</button><button class="btn danger" id="arFd">🗑 Borrar carpeta y todo lo que tiene</button></div>`,sh=>{
+    sh.querySelector("[data-close]").onclick=closeSheet;
+    $("#arFz").onclick=()=>{closeSheet();arZip(p)};
+    $("#arFr").onclick=()=>arPedirNombre("Cambiar nombre de carpeta",n,async nn=>{const base=p.slice(0,p.slice(0,-1).lastIndexOf("/")+1),np=base+arEnc(nn)+"/";if(np===p)return;
+      busy("Cambiando nombre…");try{const w=await arWalk(p);const todos=[...w.files.map(x=>x.path),...w.marcas];let mal=0;
+        for(const [i,x] of todos.entries()){busyMsg(`Moviendo ${i+1} de ${todos.length}…`);const {error}=await sb.storage.from(AR_B).move(x,np+x.slice(p.length));if(error)mal++}
+        busyEnd(!mal,mal?`${mal} no se pudieron mover`:"Listo")}catch(e){busyEnd(false,"No se pudo")}
+      arRecargar()});
+    $("#arFd").onclick=async e=>{const b=e.currentTarget;
+      if(!b.dataset.sure){b.disabled=true;try{const w=await arWalk(p);b.dataset.sure=1;b._todos=[...w.files.map(x=>x.path),...w.marcas];b.textContent=`¿Seguro? Se borran ${w.files.length} archivo${w.files.length===1?"":"s"}. Tocá de nuevo`}catch(_){toast("No se pudo leer la carpeta")}b.disabled=false;return}
+      closeSheet();busy("Borrando…");let mal=0;const t=b._todos;for(let i=0;i<t.length;i+=100){const {error}=await sb.storage.from(AR_B).remove(t.slice(i,i+100));if(error)mal++}
+      busyEnd(!mal,mal?"Algunos no se borraron":"Carpeta borrada");arRecargar()}})}
+/* zip sin comprimir (los PDF y fotos ya vienen comprimidos) */
+const _crcT=(()=>{const t=new Uint32Array(256);for(let n=0;n<256;n++){let c=n;for(let k=0;k<8;k++)c=c&1?0xEDB88320^(c>>>1):c>>>1;t[n]=c>>>0}return t})();
+function crc32(u){let c=0xFFFFFFFF;for(let i=0;i<u.length;i++)c=_crcT[(c^u[i])&255]^(c>>>8);return (c^0xFFFFFFFF)>>>0}
+function zipStore(files){const te=new TextEncoder(),parts=[],cen=[];let off=0;
+  for(const f of files){const n=te.encode(f.name),c=crc32(f.data),dt=f.date||new Date(),t=(dt.getHours()<<11)|(dt.getMinutes()<<5)|(dt.getSeconds()>>1),d=((dt.getFullYear()-1980)<<9)|((dt.getMonth()+1)<<5)|dt.getDate();
+    const h=new DataView(new ArrayBuffer(30));h.setUint32(0,0x04034b50,true);h.setUint16(4,20,true);h.setUint16(6,0x0800,true);h.setUint16(10,t,true);h.setUint16(12,d,true);h.setUint32(14,c,true);h.setUint32(18,f.data.length,true);h.setUint32(22,f.data.length,true);h.setUint16(26,n.length,true);
+    parts.push(h,n,f.data);
+    const e=new DataView(new ArrayBuffer(46));e.setUint32(0,0x02014b50,true);e.setUint16(4,20,true);e.setUint16(6,20,true);e.setUint16(8,0x0800,true);e.setUint16(12,t,true);e.setUint16(14,d,true);e.setUint32(16,c,true);e.setUint32(20,f.data.length,true);e.setUint32(24,f.data.length,true);e.setUint16(28,n.length,true);e.setUint32(42,off,true);
+    cen.push(e,n);off+=30+n.length+f.data.length}
+  const cs=cen.reduce((a,x)=>a+x.byteLength,0),end=new DataView(new ArrayBuffer(22));end.setUint32(0,0x06054b50,true);end.setUint16(8,files.length,true);end.setUint16(10,files.length,true);end.setUint32(12,cs,true);end.setUint32(16,off,true);
+  return new Blob([...parts,...cen,end],{type:"application/zip"})}
+async function arZip(p){const n=arCarpNom(p);busy("Juntando archivos…");
+  try{const w=await arWalk(p);if(!w.files.length){busyEnd(false,"La carpeta está vacía");return}
+    const out=[],mal=[],usados=new Set();
+    for(const [i,f] of w.files.entries()){busyMsg(`Bajando ${i+1} de ${w.files.length}…`);
+      const {data,error}=await sb.storage.from(AR_B).download(f.path);if(error||!data){mal.push(f.nombre);continue}
+      let rel=f.path.slice(p.length).split("/").slice(0,-1).map(arDec).concat(f.nombre).join("/");
+      if(usados.has(rel)){const k=rel.lastIndexOf(".");let j=2;const nr=x=>k>0?rel.slice(0,k)+` (${x})`+rel.slice(k):rel+` (${x})`;while(usados.has(nr(j)))j++;rel=nr(j)}usados.add(rel);
+      out.push({name:rel,data:new Uint8Array(await data.arrayBuffer()),date:f.ts?new Date(f.ts):new Date()})}
+    busyHide();if(!out.length)return arAviso("No se pudo armar el .zip","<p>No se pudo bajar ningún archivo. Revisá la conexión y probá de nuevo.</p>");
+    const blob=zipStore(out),url=URL.createObjectURL(blob),fn=n.replace(/[\\/:*?"<>|]+/g,"-")+".zip";
+    arAviso("✓ .zip listo",`<p>${out.length} archivo${out.length===1?"":"s"} · ${fmtKB(blob.size)}</p>${mal.length?`<div class="banner">No se pudieron bajar: ${mal.map(esc).join(", ")}</div>`:""}<a class="btn pri" href="${url}" download="${esc(fn)}">⬇ Guardar ${esc(fn)}</a><p class="note" style="margin:0">Después lo podés subir así como está a Google Drive.</p>`)}
+  catch(e){busyEnd(false,"No se pudo armar el .zip")}}
+
 /* ---------- legajo de obra (archivos) ---------- */
 const LEG_CATS=[["presupuestos","Presupuestos"],["planos","Planos"],["contrato","Contrato"],["recibos","Recibos"],["fotos","Fotos"],["facturas","Facturas y comprobantes"],["otros","Otros"]];
 const CLI_CATS=[["presupuestos","Presupuestos"],["planos","Planos"],["fotos","Fotos"],["recibos","Recibos"],["contratos","Contratos"],["documentacion","Documentación"],["otros","Otros"]];
@@ -1801,12 +1959,15 @@ async function cargarArchivos(key,cats){
   S.leg[key]={loading:true,files:{}};
   try{const res=await Promise.all(cats.map(([c])=>sb.storage.from("legajos").list(`${key}/${c}`,{limit:1000,sortBy:{column:"created_at",order:"desc"}})));
     res.forEach((r,i)=>{if(r.error)throw r.error;S.leg[key].files[cats[i][0]]=(r.data||[]).filter(f=>f.id&&!f.name.startsWith("."))});
-    S.leg[key].loading=false;}catch(e){S.leg[key]={error:true,files:{}}}
+    // links firmados por adelantado: "Abrir" pasa a ser un enlace de verdad (en iPhone la ventana que se abría vacía quedaba bloqueada)
+    const todos=Object.entries(S.leg[key].files).flatMap(([c,L])=>L.map(f=>({f,p:`${key}/${c}/${f.name}`})));
+    if(todos.length){try{const {data}=await sb.storage.from("legajos").createSignedUrls(todos.map(x=>x.p),3600);(data||[]).forEach((r,i)=>{const x=todos.find(t=>t.p===r.path)||todos[i];if(x&&r.signedUrl)x.f.url=r.signedUrl})}catch(_){}}
+    S.leg[key].loading=false;S.leg[key].t=Date.now();}catch(e){S.leg[key]={error:true,files:{}}}
   if(["legajo","cliente","proveedor","posible"].includes(cur()))safeRender();
 }
 const cargarLegajo=id=>cargarArchivos(id,LEG_CATS);
 function archivosHtml(key,cats,titulo,donde){
-  if(!S.leg[key])cargarArchivos(key,cats);
+  if(!S.leg[key]||(S.leg[key].t&&Date.now()-S.leg[key].t>50*60000))cargarArchivos(key,cats);
   const L=S.leg[key]||{loading:true,files:{}},cat=S.filt["cat:"+key]||cats[0][0],files=L.files[cat]||[];
   const tot=Object.values(L.files).reduce((a,x)=>a+x.length,0);
   return `<section class="card" style="display:flex;flex-direction:column;gap:10px">
@@ -1817,7 +1978,7 @@ function archivosHtml(key,cats,titulo,donde){
     ${L.error?`<div class="banner">No se pudieron leer los archivos. Revisá que esté corrido el paso 2 en Supabase.</div>`:L.loading?`<div class="empty">Cargando archivos…</div>`:
       files.length?`<div class="list">${files.map(x=>`<div class="item" style="cursor:default;grid-template-columns:minmax(0,1fr) auto;align-items:center">
         <span style="overflow-wrap:anywhere"><span class="t">${esc(verNombre(x.name))}</span><br><span class="s">${x.metadata?fmtKB(x.metadata.size||0)+" · ":""}${x.created_at?esc(fdate(x.created_at.slice(0,10))):""}</span></span>
-        <span style="display:flex;flex-direction:column;gap:4px"><button class="btn sm" data-open="${esc(x.name)}">Abrir</button><button class="btn sm danger" data-delf="${esc(x.name)}">Borrar</button></span></div>`).join("")}</div>`
+        <span style="display:flex;flex-direction:column;gap:4px">${x.url?`<a class="btn sm" href="${esc(x.url)}" target="_blank" rel="noopener">Abrir</a>`:`<button class="btn sm" data-open="${esc(x.name)}">Abrir</button>`}<button class="btn sm danger" data-delf="${esc(x.name)}">Borrar</button></span></div>`).join("")}</div>`
       :`<div class="empty">No hay ${esc(cats.find(c=>c[0]===cat)[1].toLowerCase())} ${esc(donde)}. Tocá “+ Subir archivos” (podés elegir varios juntos).</div>`}
   </section>`;
 }
@@ -1829,9 +1990,7 @@ function bindArchivos(key,cats){
       const {error}=await sb.storage.from("legajos").upload(`${key}/${cat}/${Date.now()}_${safeName(f.name)}`,f,{contentType:f.type||undefined,upsert:false});
       error?bad++:ok++}
     busyEnd(!bad||!!ok,bad?`Subidos ${ok} de ${fs.length}`:"Listo");toast(bad?`Se subieron ${ok}. ${bad} no se pudieron subir (máximo 50 MB cada uno).`:`${ok} archivo${ok===1?"":"s"} subido${ok===1?"":"s"}`);cargarArchivos(key,cats)};
-  document.querySelectorAll("[data-open]").forEach(b=>b.onclick=async()=>{const w=window.open("","_blank");
-    const {data,error}=await sb.storage.from("legajos").createSignedUrl(`${key}/${catNow()}/${b.dataset.open}`,600);
-    if(error||!data){if(w)w.close();return toast("No se pudo abrir el archivo")}if(w)w.location=data.signedUrl;else location.href=data.signedUrl});
+  document.querySelectorAll("[data-open]").forEach(b=>b.onclick=()=>abrirFirmado(async()=>(await sb.storage.from("legajos").createSignedUrl(`${key}/${catNow()}/${b.dataset.open}`,600)).data?.signedUrl));
   document.querySelectorAll("[data-delf]").forEach(b=>b.onclick=async()=>{if(!b.dataset.sure){b.dataset.sure=1;b.textContent="¿Seguro?";return}
     const {error}=await sb.storage.from("legajos").remove([`${key}/${catNow()}/${b.dataset.delf}`]);toast(error?"No se pudo borrar":"Archivo borrado");cargarArchivos(key,cats)});
 }
@@ -2433,7 +2592,7 @@ function menuItems(){
   const un=unidadActual();
   if(un==="suelo")return [["",[["ms","🚜","Presupuestos y trabajos"],["posibles","🌱","Posibles clientes"],["msd","👷","Dueños de máquinas"],["agenda","📅","Agenda"],["general","📊","Vista general"],["sec-admin","⚙️","Administración"]]]];
   if(un==="inmo"||un==="mkt")return [["",[["pronto","🕒","En preparación"],["agenda","📅","Agenda"],["general","📊","Vista general"],["sec-admin","⚙️","Administración"]]]];
-  return [["",[["sec-inicio","🏠","Inicio"],["agenda","📅","Agenda"],["contactos","📇","Contactos"],["sec-dinero","💵","Dinero"],["planilla","🧾","Planilla de sueldos"],["sec-obras","🏗️","Obras"],["sec-personal","👥","Personal"],["sec-empresa","🏢","Empresa"],["sec-admin","⚙️","Administración"],["general","📊","Vista general"]]]];
+  return [["",[["sec-inicio","🏠","Inicio"],["agenda","📅","Agenda"],["contactos","📇","Contactos"],["sec-dinero","💵","Dinero"],["planilla","🧾","Planilla de sueldos"],["sec-obras","🏗️","Obras"],["sec-personal","👥","Personal"],["sec-empresa","🏢","Empresa"],["sec-admin","⚙️","Administración"],["archivos","📁","Archivos"],["general","📊","Vista general"]]]];
 }
 const SECC={
   inicio:["🏠","Inicio",[["portada","🏠","Pantalla de inicio","Lo del día y accesos rápidos"],["inicio","📊","Resumen del mes","Ingresos, gastos y obras"],["buscar","🔎","Buscar","Cualquier movimiento o dato"]]],
@@ -4067,7 +4226,7 @@ function openPresMS(p){const e=!!p;const next=(S.presMS||[]).reduce((a,x)=>Math.
     const tot=()=>{const k=calcMS(leer());$("#ms_tot").innerHTML=`Dueño ${fmt(k.base)} + comisión ${fmt(k.com)} = <b>${fmt(k.neto)}</b>${k.iva?` + IVA ${fmt(k.iva)}`:""} → <b style="font-size:16px">Precio al cliente ${fmt(k.total)}</b>`};
     const fa={ya:[...(p.archivos||[])],nuevos:[]};
     const pintarF=()=>{$("#ms_files").innerHTML=[...fa.ya.map((a,i)=>`<div class="row between"><button type="button" class="btn sm" data-fver="${i}" style="text-align:left">📄 ${esc(a.nombre)}</button><button type="button" class="btn sm" data-fq="${i}" aria-label="Quitar">✕</button></div>`),...fa.nuevos.map((f,i)=>`<div class="row between"><span>⏳ ${esc(f.name)} <span class="note">(se sube al guardar)</span></span><button type="button" class="btn sm" data-fqn="${i}" aria-label="Quitar">✕</button></div>`)].join("")||`<span class="note" style="margin:0">Sin archivos</span>`;
-      $("#ms_files").querySelectorAll("[data-fver]").forEach(b=>b.onclick=async()=>{const a=fa.ya[+b.dataset.fver];const {data}=await sb.storage.from("legajos").createSignedUrl(a.path,3600);if(data&&data.signedUrl)window.open(data.signedUrl,"_blank");else toast("No se pudo abrir")});
+      $("#ms_files").querySelectorAll("[data-fver]").forEach(b=>b.onclick=()=>{const a=fa.ya[+b.dataset.fver];abrirFirmado(async()=>(await sb.storage.from("legajos").createSignedUrl(a.path,3600)).data?.signedUrl)});
       $("#ms_files").querySelectorAll("[data-fq]").forEach(b=>b.onclick=()=>{fa.ya.splice(+b.dataset.fq,1);pintarF()});
       $("#ms_files").querySelectorAll("[data-fqn]").forEach(b=>b.onclick=()=>{fa.nuevos.splice(+b.dataset.fqn,1);pintarF()})};
     pintarF();$("#ms_fin").onchange=ev=>{fa.nuevos.push(...ev.target.files);ev.target.value="";pintarF()};
