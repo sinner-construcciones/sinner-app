@@ -152,7 +152,7 @@ function saldoObra(o,r){const ad=adicDe(o);if(!o.contratoUsd&&!ad.usd&&!ad.ars)r
 const aUsd=n=>{const b=num(S.cfg.cotizacion);return b?"≈ "+fmtU(Math.round(n/b)):""};
 
 /* ---------- navegación ---------- */
-const VERSION="16/12 16:39";
+const VERSION="16/12 16:47";
 const VIEWS=["tarjetas","usd","fede","portada","inicio","cierre","empresa","sueldos","legajo","clientes","cliente","proveedores","proveedor","contactos","archivos","caja","jornales","bitacora","obras","presupuestos","buscar","encargados","proyeccion","agenda","sec-inicio","sec-dinero","sec-obras","sec-personal","sec-empresa","sec-admin","ms","msd","general","pronto","stock","posibles","posible","fijos","planilla","seguridad"];
 const VIEWS_ENC=["portada","inicio","caja","cierre","jornales","bitacora","agenda","stock"];
 const isEnc=()=>S.rol==="encargado";
@@ -330,7 +330,7 @@ function vBitacora(){
   const faltan=D.filter(d=>d.est==="sin"&&d.fecha<hoy()).sort((a,b)=>b.fecha.localeCompare(a.fecha)),obrasVis=new Set(D.map(d=>d.obra)).size;
   const filas=[...L.slice(0,300).map(b=>({f:b.fecha,h:bitFila(b)})),...(tip===""&&mes!=="todo"?faltan.map(d=>({f:d.fecha,h:bitFilaSin(d)})):[])].sort((a,b)=>b.f.localeCompare(a.f)||(a.h.includes("bsinRow")?1:-1));
   return `<div class="row between"><h2>Bitácora de obra</h2>${isEnc()?"":`<button class="btn sm" id="bit_print">🖨️ Imprimir resumen</button>`}</div>
-  <div class="chips"><button class="chip" aria-pressed="${ob==="todas"}" data-bobra="todas">Todas</button>${sortObras(S.obras).filter(o=>!o.id.startsWith("_")).map(o=>`<button class="chip" aria-pressed="${ob===o.id}" data-bobra="${esc(o.id)}">${esc(o.nombre)}</button>`).join("")}</div>
+  <div class="chips"><button class="chip" aria-pressed="${ob==="todas"}" data-bobra="todas">Todas</button>${sortObras(S.obras).filter(o=>!o.id.startsWith("_")&&(o.estado!=="Terminada"||o.id===ob)).map(o=>`<button class="chip" aria-pressed="${ob===o.id}" data-bobra="${esc(o.id)}">${esc(o.nombre)}</button>`).join("")}</div>
   <label class="f">Mes<select id="bit_mes"><option value="todo" ${mes==="todo"?"selected":""}>Todos los meses</option>${meses.map(x=>`<option value="${x}" ${x===mes?"selected":""}>${esc(mlabel(x))}</option>`).join("")}</select></label>
   ${mes!=="todo"?`<section class="card" style="display:flex;flex-direction:column;gap:8px">
     <div class="row between"><b>${ob==="todas"?"Todas las obras en curso":esc(obraNombre(ob))} · ${esc(mlabel(mes))}</b><b style="font-size:20px;color:${pct===null?"var(--muted)":pct>=80?"var(--good)":pct>=60?"var(--warn)":"var(--bad)"}">${pct===null?"—":pct+"%"}</b></div>
