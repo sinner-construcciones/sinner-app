@@ -155,14 +155,17 @@ const aUsd=n=>{const b=num(S.cfg.cotizacion);return b?"≈ "+fmtU(Math.round(n/b
 const VERSION="16/12 17:49";
 const VIEWS=["tarjetas","usd","fede","portada","inicio","cierre","empresa","sueldos","legajo","clientes","cliente","proveedores","proveedor","contactos","archivos","caja","jornales","bitacora","obras","presupuestos","buscar","encargados","proyeccion","agenda","sec-inicio","sec-dinero","sec-obras","sec-personal","sec-empresa","sec-admin","ms","msd","general","pronto","stock","posibles","posible","fijos","planilla","seguridad"];
 const VIEWS_ENC=["portada","inicio","caja","cierre","jornales","bitacora","agenda","stock"];
-const isEnc=()=>S.rol==="encargado";
+/* "bitacora" = tercerizado: solo carga la bitácora (con fotos) de sus obras y usa la agenda. Para el resto de la app cuenta como encargado */
+const esBit=()=>S.rol==="bitacora";
+const isEnc=()=>S.rol==="encargado"||esBit();
+const VIEWS_BIT=["bitacora","agenda"];
 /* Tami (usuario tami) es la única que hace copias, importa archivos, maneja usuarios y cambia los ajustes */
 const esCreadora=()=>S.rol==="admin"&&!!S.perfil&&S.perfil.usuario==="tami";
 function soloTami(){if(esCreadora())return true;toast("Esto lo maneja solo Tami");return false}
 const puedePos=()=>!isEnc()||!!(S.perfil&&S.perfil.ver_posibles);
 /* algunos encargados (por ahora Lucas) arman presupuestos: ven los suyos y los de posibles clientes */
 const puedePres=()=>!isEnc()||!!(S.perfil&&S.perfil.ver_presupuestos);
-function cur(){const h=location.hash.slice(1);const ok=isEnc()?[...VIEWS_ENC,...(puedeSue()?["planilla"]:[]),...(puedePos()?["posibles","posible"]:[]),...(puedePres()?["presupuestos"]:[])]:VIEWS;return ok.includes(h)?h:"portada"}
+function cur(){const h=location.hash.slice(1);if(esBit())return VIEWS_BIT.includes(h)?h:"bitacora";const ok=isEnc()?[...VIEWS_ENC,...(puedeSue()?["planilla"]:[]),...(puedePos()?["posibles","posible"]:[]),...(puedePres()?["presupuestos"]:[])]:VIEWS;return ok.includes(h)?h:"portada"}
 document.querySelectorAll("#tabs button").forEach(b=>b.addEventListener("click",()=>{location.hash=b.dataset.v}));
 addEventListener("hashchange",render);
 $("#blueBtn").addEventListener("click",()=>openCfg());
@@ -175,8 +178,8 @@ function render(){
   const enc=isEnc();
   document.body.classList.add("conMenu");pintarMenu();
   $("#tabs").style.display="";$("#menuBtn").style.display="";$("#outBtn").style.display="";$("#srchBtn").style.display=enc?"none":"";$("#blueBtn").style.display=enc||!esCreadora()?"none":"";pintarNov();
-  document.querySelectorAll("#tabs button").forEach(b=>{b.style.display=enc&&!VIEWS_ENC.includes(b.dataset.v)?"none":"";if(b.dataset.v==="caja")b.textContent=enc?"Gastos":"Caja"});
-  $("#tabs").style.gridTemplateColumns=`repeat(${enc?4:7},1fr)`;
+  document.querySelectorAll("#tabs button").forEach(b=>{b.style.display=esBit()?(VIEWS_BIT.includes(b.dataset.v)?"":"none"):b.dataset.v==="agenda"||(enc&&!VIEWS_ENC.includes(b.dataset.v))?"none":"";if(b.dataset.v==="caja")b.textContent=enc?"Gastos":"Caja"});
+  $("#tabs").style.gridTemplateColumns=`repeat(${esBit()?2:enc?4:7},1fr)`;
   if(!enc&&unidadActual()!=="cons")$("#tabs").style.display="none";
   const v=cur();
   document.querySelectorAll("#tabs button").forEach(b=>{if(b.dataset.v===v)b.setAttribute("aria-current","page");else b.removeAttribute("aria-current")});
@@ -1774,17 +1777,17 @@ async function asignarObras(uid,ids){
 async function openUsers(){if(!soloTami())return;
   const {data,error}=await sb.from("perfiles").select("*").order("creado");
   if(error)return toast("No se pudieron leer los usuarios");
-  const rolOpts=sel=>[["encargado","Encargado de obra"],["admin","Administración"],["pendiente","Sin acceso"]].map(([v,l])=>`<option value="${v}" ${sel===v?"selected":""}>${l}</option>`).join("");
+  const rolOpts=sel=>[["encargado","Encargado de obra"],["bitacora","Tercerizado (solo bitácora)"],["admin","Administración"],["pendiente","Sin acceso"]].map(([v,l])=>`<option value="${v}" ${sel===v?"selected":""}>${l}</option>`).join("");
   const cajaOpts=sel=>`<option value="">—</option>${CAJAS.map(c=>`<option ${sel===c?"selected":""}>${c}</option>`).join("")}`;
   openSheet(`<div style="display:flex;flex-direction:column;gap:12px">${sheetHead("Usuarios y permisos")}
-    <div class="row between" style="gap:8px"><p class="note" style="margin:0"><b>Administración</b> ve y carga todo. <b>Encargado</b> solo carga gastos de su caja, jornales y bitácora.</p><button type="button" class="btn sm" id="nu_link">🔗 Link de la app</button></div>
+    <div class="row between" style="gap:8px"><p class="note" style="margin:0"><b>Administración</b> ve y carga todo. <b>Encargado</b> solo carga gastos de su caja, jornales y bitácora. <b>Tercerizado</b> solo carga la bitácora y fotos de sus obras.</p><button type="button" class="btn sm" id="nu_link">🔗 Link de la app</button></div>
     <form id="nu" class="card" style="display:flex;flex-direction:column;gap:8px;border-color:var(--gold)"><h3>Nuevo usuario</h3>
       <div class="two"><label class="f">Nombre y apellido<input id="nu_nom" required placeholder="Ej: Lucas Fissore"></label>
       <label class="f">Usuario para entrar<input id="nu_user" required autocapitalize="none" placeholder="lucasfissore"></label>
       <label class="f">Contraseña<span class="row" style="gap:6px"><input id="nu_pw" required minlength="8" placeholder="Mínimo 8 caracteres" style="flex:1"><button type="button" class="btn sm" data-genpw="nu_pw">Generar</button></span></label>
       <label class="f">Permiso<select id="nu_rol">${rolOpts("encargado")}</select></label>
       <label class="f">Caja (encargados)<select id="nu_caja">${cajaOpts("")}</select></label></div>
-      <div id="nu_obw"><span class="note"><b>Obras a cargo</b> (encargados):</span><div class="row" style="margin-top:4px">${obrasCargo().map(o=>`<label class="row" style="font-size:14px;gap:4px"><input type="checkbox" data-nob="${esc(o.id)}"> ${esc(o.nombre)}</label>`).join("")}</div></div>
+      <div id="nu_obw"><span class="note"><b>Obras a cargo</b> (encargados y tercerizados):</span><div class="row" style="margin-top:4px">${obrasCargo().map(o=>`<label class="row" style="font-size:14px;gap:4px"><input type="checkbox" data-nob="${esc(o.id)}"> ${esc(o.nombre)}</label>`).join("")}</div></div>
       <p class="note" style="margin:0">Anotá el usuario y la contraseña en tu lista: la contraseña después no se puede ver, solo cambiar.</p>
       <div><button class="btn pri" type="submit">Crear usuario</button></div></form>
     ${data.map(u=>`<div class="card" style="display:flex;flex-direction:column;gap:8px;background:var(--soft)" data-u="${esc(u.id)}">
@@ -1793,22 +1796,22 @@ async function openUsers(){if(!soloTami())return;
       <label class="f">Permiso<select data-k="rol">${rolOpts(u.rol)}</select></label>
       <label class="f">Caja (encargados)<select data-k="caja">${cajaOpts(u.caja)}</select></label>
       <label class="f">Nueva contraseña<input data-k="pw" placeholder="Dejalo vacío si no cambia"></label></div>
-      ${u.rol==="encargado"?`<div><span class="note"><b>Obras a cargo</b> (solo ve y carga en estas):</span><div class="row" style="margin-top:4px">${obrasCargo().map(o=>`<label class="row" style="font-size:14px;gap:4px"><input type="checkbox" data-ob="${esc(o.id)}" ${(o.encargados||[]).includes(u.id)?"checked":""}> ${esc(o.nombre)}</label>`).join("")||`<span class="note">No hay obras en curso.</span>`}</div></div>`:""}
+      ${u.rol==="encargado"||u.rol==="bitacora"?`<div><span class="note"><b>Obras a cargo</b> (solo ve y carga en estas):</span><div class="row" style="margin-top:4px">${obrasCargo().map(o=>`<label class="row" style="font-size:14px;gap:4px"><input type="checkbox" data-ob="${esc(o.id)}" ${(o.encargados||[]).includes(u.id)?"checked":""}> ${esc(o.nombre)}</label>`).join("")||`<span class="note">No hay obras en curso.</span>`}</div></div>`:""}
       <div class="row between"><button type="button" class="btn sm pri" data-save>Guardar</button>${u.id===S.uid?"":`<button type="button" class="btn sm danger" data-delu>Borrar usuario</button>`}</div></div>`).join("")}</div>`,sh=>{
     sh.querySelector("[data-close]").onclick=closeSheet;
     const nom=$("#nu_nom"),usr=$("#nu_user");let tocado=false;
     usr.oninput=()=>{tocado=true};nom.oninput=()=>{if(!tocado)usr.value=slugUser(nom.value)};
     bindGenPw(sh);
     $("#nu_link").onclick=()=>copiarYCompartir();
-    const rolUpd=()=>{$("#nu_obw").style.display=$("#nu_rol").value==="encargado"?"":"none"};$("#nu_rol").onchange=rolUpd;rolUpd();
+    const rolUpd=()=>{$("#nu_obw").style.display=["encargado","bitacora"].includes($("#nu_rol").value)?"":"none";$("#nu_caja").closest("label").style.display=$("#nu_rol").value==="bitacora"?"none":""};$("#nu_rol").onchange=rolUpd;rolUpd();
     if(S.preRol){$("#nu_rol").value=S.preRol;S.preRol=null;rolUpd();setTimeout(()=>nom.focus(),50)}
     $("#nu").onsubmit=async ev=>{ev.preventDefault();const u=slugUser(usr.value);
       if(u.length<3)return toast("El usuario tiene que tener al menos 3 letras");
       if($("#nu_rol").value==="encargado"&&!$("#nu_caja").value&&!confirm0())return;
-      const {data:nid,error}=await sb.rpc("admin_crear_usuario",{p_usuario:u,p_password:$("#nu_pw").value,p_nombre:nom.value.trim(),p_rol:$("#nu_rol").value,p_caja:$("#nu_caja").value});
+      const {data:nid,error}=await sb.rpc("admin_crear_usuario",{p_usuario:u,p_password:$("#nu_pw").value,p_nombre:nom.value.trim(),p_rol:$("#nu_rol").value,p_caja:$("#nu_rol").value==="bitacora"?"":$("#nu_caja").value});
       if(error)return toast(error.message.replace(/^.*?:\s*/,"")||"No se pudo crear");
       const obs=[...sh.querySelectorAll("[data-nob]:checked")].map(i=>i.dataset.nob);
-      if(nid&&$("#nu_rol").value==="encargado")await asignarObras(nid,obs);
+      if(nid&&["encargado","bitacora"].includes($("#nu_rol").value))await asignarObras(nid,obs);
       const inv={id:nid,nombre:nom.value.trim(),usuario:u,pw:$("#nu_pw").value,rol:$("#nu_rol").value,obras:obs};
       toast("Usuario "+u+" creado");closeSheet();setTimeout(()=>invitarSheet(inv,()=>setTimeout(openUsers,100)),120)};
     function confirm0(){toast("A un encargado elegile su caja para que pueda cargar gastos");return false}
@@ -1816,7 +1819,7 @@ async function openUsers(){if(!soloTami())return;
       const v=k=>card.querySelector(`[data-k="${k}"]`).value,id=card.dataset.u;
       card.querySelector("[data-save]").onclick=async()=>{
         if(id===S.uid&&v("rol")!=="admin")return toast("No te podés sacar el permiso de administración a vos misma");
-        const {error}=await sb.from("perfiles").update({nombre:v("nombre").trim(),rol:v("rol"),caja:v("caja")||null}).eq("id",id);
+        const {error}=await sb.from("perfiles").update({nombre:v("nombre").trim(),rol:v("rol"),caja:v("rol")==="bitacora"?null:(v("caja")||null)}).eq("id",id);
         if(error)return toast("No se pudo guardar");
         if(card.querySelector("[data-ob]"))await asignarObras(id,[...card.querySelectorAll("[data-ob]:checked")].map(i=>i.dataset.ob));
         if(v("pw")){const r=await sb.rpc("admin_cambiar_password",{p_id:id,p_password:v("pw")});if(r.error)return toast(r.error.message.replace(/^.*?:\s*/,""));const pwN=v("pw");card.querySelector('[data-k="pw"]').value="";toast("Guardado, con contraseña nueva");
@@ -2632,6 +2635,7 @@ function pintarHoy(){const el=document.getElementById("hoyBar");if(!el)return;
 
 /* ---------- menú lateral (☰) ---------- */
 function menuItems(){
+  if(esBit())return [["",[["bitacora","📒","Bitácora"],["agenda","📅","Agenda y avisos"]]]];
   const enc=isEnc();
   if(enc)return [["General",[["portada","🏠","Inicio"],["inicio","📋","Mi día"],["caja","💵","Gastos y mi caja"],["cierre","🔒","Cierre de caja"],["jornales","👷","Jornales"],["bitacora","📒","Bitácora"],["stock","📦","Stock de materiales"],["agenda","📅","Agenda"],...(puedeSue()?[["planilla","🧾","Planilla de sueldos"]]:[]),...(puedePos()?[["posibles","🌱","Posibles clientes"]]:[]),...(puedePres()?[["presupuestos","📐","Presupuestos"]]:[])]]];
   const un=unidadActual();
@@ -3592,7 +3596,7 @@ function bindEncargados(V){
   V.querySelectorAll("[data-equitar]").forEach(b=>b.onclick=async()=>{if(!b.dataset.sure){b.dataset.sure=1;b.textContent="¿Seguro? Tocá de nuevo";return}
     const {error}=await sb.from("perfiles").update({rol:"pendiente"}).eq("id",b.dataset.equitar);if(error)return toast("No se pudo");await asignarObras(b.dataset.equitar,[]);await sincNombresEnc();toast("Ya no puede entrar. Sus datos cargados quedan.");cargarPerfiles(true)});
 }
-async function sincNombresEnc(){const L=S.perfiles||[];for(const o of S.obras){if(!o.encargados)continue;const t=o.encargados.map(id=>{const u=L.find(x=>x.id===id);return u?(u.nombre||verUsuario(u)):""}).filter(Boolean).join(", ");
+async function sincNombresEnc(){const L=S.perfiles||[];for(const o of S.obras){if(!o.encargados)continue;const t=o.encargados.map(id=>{const u=L.find(x=>x.id===id);return u&&u.rol!=="bitacora"?(u.nombre||verUsuario(u)):""}).filter(Boolean).join(", ");
   if(t!==(o.encargado||"")){const {id,_por,...r}=o;await db.collection("obras").doc(id).set({...r,encargado:t})}}}
 function camposEnc(op={}){const cajasEnc=CAJAS.filter(c=>!["General","Federico","Numa"].includes(c));
   return `<div class="two"><label class="f">Nombre y apellido<input id="ne_nom" placeholder="Ej: Juan Pérez"></label>
@@ -4058,7 +4062,8 @@ function textoInvitacion(v){const nom=(v.nombre||v.usuario||"").split(/\s+/)[0];
   if(v.cambio)return `Hola ${nom}! 👋 Te cambié la contraseña de la app de Sinner Construcciones.\n\n🔗 ${urlApp()}\n👤 Usuario: ${v.usuario}\n🔑 Contraseña nueva: ${v.pw}\n\nCualquier duda, avisame.`;
   return `Hola ${nom}! 👋 Te creé el acceso a la app de *Sinner Construcciones*.\n\n🔗 Entrá desde acá: ${urlApp()}\n👤 Usuario: ${v.usuario}\n🔑 Contraseña: ${v.pw}\n\n`+
     (v.rol==="encargado"?`Desde la app vas a poder cargar los gastos de tu caja, los jornales, la bitácora diaria y las fotos del avance${obras.length?` de: ${obras.join(", ")}`:""}.\n\n`:"")+
-    `${instal}\n\nCualquier duda, avisame.`}
+    (v.rol==="bitacora"?`Desde la app vas a cargar todos los días la bitácora y las fotos del avance${obras.length?` de: ${obras.join(", ")}`:""}.\n\n`:"")+
+    `${instal}\n`+(v.rol==="encargado"||v.rol==="bitacora"?`🎬 Video de cómo se usa: ${urlApp().replace(/[^/]*$/,"")}tutorial/?para=${v.rol==="bitacora"?"tercerizados":"encargados"}\n`:"")+`\nCualquier duda, avisame.`}
 function invitarSheet(v,alCerrar){
   openSheet(`<div style="display:flex;flex-direction:column;gap:12px">${sheetHead(v.cambio?"Contraseña cambiada":"✅ Usuario creado")}
     <div class="card" style="margin:0;background:var(--soft)"><div>👤 Usuario: <b>${esc(v.usuario)}</b></div><div>🔑 Contraseña: <b>${esc(v.pw)}</b></div></div>
@@ -4151,12 +4156,12 @@ function bindAgenda(V){
     abrirWa(`Hola ${nom}! 👋 Te dejé un pendiente en la agenda de la app:\n\n📌 ${a.texto}\n📅 ${dlabel(a.fecha)}${a.hora?" · "+a.hora:""}${a.obra?"\n🏗️ "+obraNombre(a.obra):""}${a.detalle?"\n"+a.detalle:""}\n\nCuando esté, tildalo en la app (Agenda): ${urlApp()}`,telDe(a.asignado))});
 }
 function openAg(a){const e=!!a;a=a||{fecha:hoy(),rep:"no",asignado:isEnc()?S.uid:""};
-  const users=isEnc()?[]:(S.perfiles||[]).filter(u=>u.rol==="admin"||u.rol==="encargado");
+  const users=isEnc()?[]:(S.perfiles||[]).filter(u=>u.rol==="admin"||u.rol==="encargado"||u.rol==="bitacora");
   const obras=isEnc()?obrasCargo().filter(o=>!o.id.startsWith("_")):sortObras(S.obras).filter(o=>!o.id.startsWith("_")&&(o.estado!=="Terminada"||o.id===a.obra));
   openSheet(`<form id="fag" style="display:flex;flex-direction:column;gap:12px">${sheetHead(e?"Editar pendiente":"Nuevo pendiente")}
     <label class="f">Qué hay que hacer<input id="ag_t" value="${esc(a.texto||"")}" required placeholder="Ej: pedir factura a Sarmiento"></label>
     <div class="two"><label class="f">Día<input type="date" id="ag_f" value="${esc(a.fecha)}" required></label><label class="f">Hora (opcional)<input type="time" id="ag_h" value="${esc(a.hora||"")}"></label>
-    ${isEnc()?"":`<label class="f">Para quién<select id="ag_a"><option value="">Administración (general)</option>${users.map(u=>`<option value="${esc(u.id)}" ${u.id===a.asignado?"selected":""}>${esc(u.nombre||verUsuario(u))}${u.rol==="encargado"?" (encargado)":""}</option>`).join("")}</select></label>`}
+    ${isEnc()?"":`<label class="f">Para quién<select id="ag_a"><option value="">Administración (general)</option>${users.map(u=>`<option value="${esc(u.id)}" ${u.id===a.asignado?"selected":""}>${esc(u.nombre||verUsuario(u))}${u.rol==="encargado"?" (encargado)":u.rol==="bitacora"?" (tercerizado)":""}</option>`).join("")}</select></label>`}
     <label class="f">Obra (opcional)<select id="ag_o"><option value="">—</option>${obras.map(o=>`<option value="${esc(o.id)}" ${o.id===a.obra?"selected":""}>${esc(o.nombre)}</option>`).join("")}</select></label>
     <label class="f">Repetir<select id="ag_r">${REP_AG.map(([k,l])=>`<option value="${k}" ${a.rep===k?"selected":""}>${l}</option>`).join("")}</select></label></div>
     <label class="f">Detalle (opcional)<textarea id="ag_d" rows="2">${esc(a.detalle||"")}</textarea></label>
