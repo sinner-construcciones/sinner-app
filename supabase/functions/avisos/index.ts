@@ -6,7 +6,7 @@
 // - accion "enviar": la llama el reloj de la base (cada 5 minutos) y manda lo que corresponda:
 //     · resumen del día a partir de las 8:00 (una vez por día y por persona)
 //     · aviso 30 minutos antes de cada pendiente con hora
-//     · 20:00 (lun a sáb): a cada encargado de obra (aunque sea admin) que no cargó la bitácora del día en sus obras
+//     · 20:00 (lun a sáb): a cada encargado de obra (aunque sea admin o tercerizado) que no cargó la bitácora del día en sus obras
 //     · y, por las dudas, las novedades que hayan quedado sin mandar
 // - accion "novedades": la llama la base apenas alguien carga algo (SQL 13) y le avisa
 //     solo a Tami (menos lo que carga ella): bitácora, jornales, gastos, cierres.
@@ -117,7 +117,7 @@ Deno.serve(async (req) => {
   const diaSem = new Date(hoy + "T12:00:00Z").getUTCDay();
   if (diaSem !== 0 && ahora >= HORA_BITACORA * 60 && ahora < (HORA_BITACORA + 2) * 60) {
     // a todos los que figuran como encargados de una obra (también si son administradores, como Lucas)
-    const encs = (perfiles || []).filter((p) => (p.rol === "encargado" || p.rol === "admin") && usuarios.includes(p.id));
+    const encs = (perfiles || []).filter((p) => (p.rol === "encargado" || p.rol === "admin" || p.rol === "bitacora") && usuarios.includes(p.id));
     if (encs.length) {
       const [{ data: obras }, { data: bits }] = await Promise.all([
         db.from("obras").select("id,data"),
