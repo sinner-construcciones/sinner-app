@@ -1340,6 +1340,7 @@ function openMov(m,preset){
       if(st.tipo==="egreso"&&$("#wVeh").style.display!=="none"&&$("#m_veh").value)d.vehiculo=$("#m_veh").value;
       if($("#wUsdRef").style.display!=="none")d.usdRef=num($("#m_usdref").value)||0;
       for(const k of ["empleadoId","liquidacion","usdRef","presMS","dueno"])if(m[k]!=null&&d[k]==null)d[k]=m[k];
+      if(m.tercBruto!=null&&d.terc&&d.terc===m.terc){for(const k of ["tercSem","tercReparo","tercHerr","tercAv"])if(m[k]!=null)d[k]=m[k];d.tercBruto=m2(d.monto+(+m.tercReparo||0)+(+m.tercHerr||0))}
       const rem=!e&&st.tipo==="egreso"&&$("#m_rem")&&$("#m_rem").checked;
       const pd=$("#m_pagoDe");if(pd&&pd.value){d.caja=pd.value;d.cargadoPor=(S.perfil&&S.perfil.nombre)||"encargado";d.detalle=(d.detalle?d.detalle+" ":"")+"(cargado por "+d.cargadoPor+")"}
       const stkRows=!isEnc()&&$("#m_stk")&&$("#m_stk").checked&&d.tipo==="egreso"?[...document.querySelectorAll("#m_stkRows [data-srow]")].map(r=>({material:r.querySelector("[data-k=mat]").value.trim(),cant:num(r.querySelector("[data-k=cant]").value),unidad:r.querySelector("[data-k=uni]").value})).filter(x=>x.material&&x.cant):[];
@@ -3923,10 +3924,11 @@ const tercDe=o=>(o&&o.tercerizados)||[];
 const tercNom=t=>{const p=t.proveedorId&&S.prov.find(x=>x.id===t.proveedorId);return t.nombre||(p&&p.nombre)||"Tercerizado"};
 function tercCalc(o,t){const P=S.movs.filter(m=>m.obra===o.id&&m.tipo==="egreso"&&m.terc===t.id).sort((a,b)=>(b.fecha||"").localeCompare(a.fecha||""));
   const usd=t.moneda==="USD",pesos=P.reduce((a,m)=>a+valorPesos(m),0);
-  const pagado=usd?P.reduce((a,m)=>a+(esUsd(m)?+m.usd||0:+m.usdRef||0),0):pesos;
+  const pagado=usd?P.reduce((a,m)=>a+(esUsd(m)?+m.usd||0:+m.usdRef||0),0):P.reduce((a,m)=>a+(m.tercBruto!=null?+m.tercBruto||0:valorPesos(m)),0);
+  const reparo=P.reduce((a,m)=>a+(+m.tercReparo||0),0),herr=P.reduce((a,m)=>a+(+m.tercHerr||0),0),herrN=P.filter(m=>+m.tercHerr>0).length;
   const sinU=usd?P.filter(m=>!esUsd(m)&&!+m.usdRef):[];
   const monto=+t.monto||0,av=Math.max(0,Math.min(100,+t.avance||0)),porAv=monto*av/100;
-  return {P,usd,f:usd?fmtU:fmt,pesos,pagado,monto,falta:Math.max(0,monto-pagado),pct:monto?Math.min(100,Math.round(pagado/monto*100)):0,av,porAv,dif:pagado-porAv,sinU}}
+  return {P,usd,f:usd?fmtU:fmt,pesos,pagado,monto,falta:Math.max(0,monto-pagado),pct:monto?Math.min(100,Math.round(pagado/monto*100)):0,av,porAv,dif:pagado-porAv,sinU,reparo,herr,herrN}}
 /* cuánto cobramos, cuánto pagamos al tercerizado y cuánto nos queda */
 function gananciaObra(o,r){const T=tercDe(o);if(!T.length)return null;r=r||resObra(o.id);
   const sd=saldoObra(o,r),mon=esContratoArs(o)?"ARS":"USD",f=mon==="USD"?fmtU:fmt,tc=T.map(t=>({t,k:tercCalc(o,t)}));
@@ -3950,6 +3952,7 @@ function tercHtml(o){if(!isAdmin())return "";const g=gananciaObra(o);
       <div style="height:8px;background:var(--line,#e5e5e5);border-radius:4px;overflow:hidden;position:relative"><div style="width:${k.pct}%;height:100%;background:var(--warn)"></div>${k.av?`<div title="Avance" style="position:absolute;top:-2px;bottom:-2px;left:calc(${k.av}% - 1px);width:3px;background:var(--ink,#111)"></div>`:""}</div>
       <div class="row between note" style="margin:0"><span>Le pagamos ${k.f(Math.round(k.pagado))} (${k.pct}%)</span><span>Falta pagarle ${k.f(Math.round(k.falta))}</span></div>
       ${k.av?`<div class="note" style="margin:0">Avance de su trabajo: <b>${k.av}%</b> → por avance le corresponde ${k.f(Math.round(k.porAv))}. ${adel?`<b style="color:var(--warn)">Le adelantamos ${k.f(Math.round(k.dif))} más de lo que avanzó.</b>`:deb?`<b style="color:var(--bad)">Según el avance le debemos ${k.f(Math.round(-k.dif))}.</b>`:`<b style="color:var(--good)">Pagos al día con el avance.</b>`}</div>`:`<div class="note" style="margin:0">Cargá el avance de su trabajo (en Editar) para ver si le pagamos de más o le debemos.</div>`}
+      ${tcCrono(t)&&!k.usd?tcBoxHtml(o,t,k):""}
       ${k.sinU.length?`<div class="note" style="margin:0;color:var(--warn)">⚠ ${k.sinU.length} pago${k.sinU.length>1?"s":""} en pesos sin decir a cuántos US$ equivale${k.sinU.length>1?"n":""}: no se descuenta${k.sinU.length>1?"n":""} de su contrato.</div>`:""}
       ${k.P.length?`<details class="grpd"><summary><span>Pagos (${k.P.length})</span><b>${fmt(k.pesos)}</b></summary><div class="list">${k.P.map(m=>`<button class="item" data-edit-mov="${esc(m.id)}"><span class="t">${esc(m.detalle||"Pago")}</span><span class="s">${esc(fdate(m.fecha))} · Caja ${esc(m.caja)}</span><span class="m">${fmt(valorPesos(m))}${k.usd?`<br><span class="note">${esUsd(m)||+m.usdRef?fmtU(esUsd(m)?m.usd:m.usdRef):"sin US$"}</span>`:""}</span></button>`).join("")}</div></details>`:""}
       <div class="row" style="gap:6px;flex-wrap:wrap"><button class="btn pri sm" data-tercpago="${esc(t.id)}">+ Registrar pago</button><button class="btn sm" data-tercvinc="${esc(t.id)}">Vincular pagos ya cargados${(()=>{const n=tercCandidatos(o,t).sug.length;return n?` (${n})`:""})()}</button></div></div>`}).join("");
@@ -3979,6 +3982,8 @@ function bindTerc(o){
   document.querySelectorAll("[data-tercpago]").forEach(b=>b.onclick=()=>{const t=tercDe(o).find(x=>x.id===b.dataset.tercpago);
     openMov(null,{tipo:"egreso",obra:o.id,categoria:"Mano de obra y subcontratos",terc:t.id,proveedorId:t.proveedorId||"",detalle:"Pago a "+tercNom(t)+(t.trabajo?" – "+t.trabajo:""),caja:"Numa"})});
   document.querySelectorAll("[data-tercvinc]").forEach(b=>b.onclick=()=>openTercVinc(o,tercDe(o).find(x=>x.id===b.dataset.tercvinc)));
+  document.querySelectorAll("[data-tcsem]").forEach(b=>b.onclick=()=>openTcSemana(o,tercDe(o).find(x=>x.id===b.dataset.tcsem)));
+  document.querySelectorAll("[data-tccrono]").forEach(b=>b.onclick=()=>openTcCrono(o,tercDe(o).find(x=>x.id===b.dataset.tccrono)));
 }
 async function guardarTercs(o,L){const {id,_por,...r}=o;await db.collection("obras").doc(o.id).set({...r,tercerizados:L})}
 function openTerc(o,t){const e=!!t;t=t||{fecha:hoy(),moneda:esContratoArs(o)?"ARS":"USD",avance:0};
@@ -3990,18 +3995,112 @@ function openTerc(o,t){const e=!!t;t=t||{fecha:hoy(),moneda:esContratoArs(o)?"AR
     <label class="f">Fecha del contrato<input type="date" id="tc_f" value="${esc(t.fecha||"")}"></label></div>
     <label class="f">Avance de su trabajo: <b id="tc_avv">${+t.avance||0}%</b><input type="range" id="tc_av" min="0" max="100" step="5" value="${+t.avance||0}"><span class="note" style="font-weight:400">Lo que va hecho según la última medición o certificado. Sirve para ver si le pagamos de más o le debemos.</span></label>
     <label class="f">Nota<input id="tc_nota" value="${esc(t.nota||"")}" placeholder="Ej: se le paga por certificado quincenal"></label>
+    ${(()=>{const c=t.crono||{};return `<details class="grpd" id="tc_cw" ${t.crono?"open":""}><summary><span>📅 Pagos semanales según avance (cronograma)</span></summary><div style="display:flex;flex-direction:column;gap:10px;padding-top:8px">
+      <p class="note" style="margin:0">Para contratos en pesos con pagos semanales de hasta un monto fijo, topeados por el avance aprobado (como el Anexo I). Dejá el pago semanal vacío si no se usa.</p>
+      <div class="two"><label class="f">Inicio de obra<input type="date" id="tc_ci" value="${esc(c.inicio||"")}"></label><label class="f">Cantidad de semanas<input id="tc_cs" inputmode="numeric" value="${esc(String(c.semanas||""))}" placeholder="Ej: 20"></label></div>
+      <div class="two"><label class="f">Pago máximo por semana<input id="tc_cp" inputmode="decimal" value="${c.pago?esc(String(c.pago)):""}" placeholder="Sin puntos"></label><label class="f">Fondo de reparo %<input id="tc_cr" inputmode="decimal" value="${c.reparo!=null?esc(String(c.reparo)):"5"}"></label></div>
+      <div class="note" id="tc_csal" style="margin:0"></div>
+      <span class="note" style="margin:0;font-weight:700">Herramientas vendidas (Anexo II), se descuentan en cuotas</span>
+      <div class="two" style="grid-template-columns:1fr 1fr 1fr"><label class="f">Cuota<input id="tc_hc" inputmode="decimal" value="${c.herrCuota?esc(String(c.herrCuota)):""}" placeholder="$"></label><label class="f">Cuotas<input id="tc_hn" inputmode="numeric" value="${c.herrCuotas?esc(String(c.herrCuotas)):""}"></label><label class="f">Desde semana<input id="tc_hd" inputmode="numeric" value="${c.herrDesde?esc(String(c.herrDesde)):"1"}"></label></div>
+    </div></details>`})()}
     <p class="note" style="margin:0">El contrato con el cliente (lo que cobramos) se carga en “Editar datos de la obra”.</p>
     <div class="row between">${e?`<button type="button" class="btn danger" id="tc_del">Borrar</button>`:"<span></span>"}<button class="btn pri" type="submit">Guardar</button></div></form>`,sh=>{
     sh.querySelector("[data-close]").onclick=closeSheet;
     $("#tc_av").oninput=()=>{$("#tc_avv").textContent=$("#tc_av").value+"%"};
+    const csal=()=>{const m=num($("#tc_m").value),p=num($("#tc_cp").value),n=parseInt($("#tc_cs").value)||0;$("#tc_csal").innerHTML=m&&p&&n?(p*n>m?`<b style="color:var(--bad)">${n} semanas × ${fmt(p)} = ${fmt(p*n)}: supera el contrato.</b>`:`${n} pagos de hasta ${fmt(p)} = ${fmt(p*n)} · <b>saldo final ${fmt(m-p*n)}</b> con la obra al 100 % aprobada.`):""};
+    ["#tc_m","#tc_cp","#tc_cs"].forEach(q=>$(q).addEventListener("input",csal));csal();
     $("#tc_prov").addEventListener("change",()=>{const p=S.prov.find(x=>x.id===$("#tc_prov").value);if(p&&!$("#tc_nom").value.trim())$("#tc_nom").value=p.nombre});
     if(e)$("#tc_del").onclick=async ev=>{const b=ev.target;if(!b.dataset.sure){b.dataset.sure=1;b.textContent="Tocá de nuevo para borrar";return}
       try{await guardarTercs(o,tercDe(o).filter(x=>x.id!==t.id));closeSheet();toast("Tercerizado borrado (sus pagos quedan como gastos de la obra)")}catch(err){toast(errMsg(err))}};
     $("#ftc").onsubmit=async ev=>{ev.preventDefault();const monto=num($("#tc_m").value),pid=$("#tc_prov").value,p=S.prov.find(x=>x.id===pid);
       const nombre=$("#tc_nom").value.trim()||(p?p.nombre:"");if(!nombre)return toast("Elegí a quién o poné el nombre");if(!monto)return toast("Falta el monto del contrato");
       const d={id:t.id||("tc"+Date.now()),nombre,proveedorId:pid||"",trabajo:$("#tc_trab").value.trim(),moneda:$("#tc_mon").value,monto,fecha:$("#tc_f").value,avance:+$("#tc_av").value||0,nota:$("#tc_nota").value.trim(),creado:t.creado||Date.now()};
+      const cp=num($("#tc_cp").value),cs=parseInt($("#tc_cs").value)||0;
+      if(cp||cs){if(d.moneda==="USD")return toast("Los pagos semanales son para contratos en pesos");if(!cp||!cs||!$("#tc_ci").value)return toast("Para los pagos semanales completá inicio, semanas y pago por semana");if(cp*cs>monto)return toast("Los pagos semanales suman más que el contrato");
+        d.crono={inicio:$("#tc_ci").value,semanas:cs,pago:cp,reparo:num($("#tc_cr").value)||0,herrCuota:num($("#tc_hc").value)||0,herrCuotas:parseInt($("#tc_hn").value)||0,herrDesde:parseInt($("#tc_hd").value)||1}}
+      if(t.cierres)d.cierres=t.cierres;
       try{await guardarTercs(o,[...tercDe(o).filter(x=>x.id!==d.id),d]);closeSheet();toast("Tercerizado guardado");
         if(!e){const c=tercCandidatos(o,d);if(c.sug.length)setTimeout(()=>openTercVinc(o,d),200)}}catch(err){toast(errMsg(err))}};
+  });
+}
+/* ---------- pagos semanales según avance (cronograma tipo Anexo I) ----------
+   t.crono={inicio,semanas,pago,reparo,herrCuota,herrCuotas,herrDesde}; t.cierres={n:{av,fecha,movId}}; la semana semanas+1 = saldo final.
+   cada pago es una salida con terc, tercSem, tercAv, tercBruto (lo que se descuenta del contrato), tercReparo y tercHerr (retenidos); monto = lo que se le entrega */
+const tcCrono=t=>t&&t.crono&&+t.crono.pago&&+t.crono.semanas&&t.moneda!=="USD"?t.crono:null;
+const tcCerradas=t=>Object.keys(t.cierres||{}).map(Number).filter(n=>n>0).sort((a,b)=>a-b);
+const tcProx=t=>{const L=tcCerradas(t);return (L.length?L[L.length-1]:0)+1};
+function tcFechas(c,n){if(!c.inicio)return null;const d=new Date(c.inicio+"T12:00:00");d.setDate(d.getDate()+(n-1)*7);const f=new Date(d);f.setDate(f.getDate()+5);const iso=x=>x.getFullYear()+"-"+String(x.getMonth()+1).padStart(2,"0")+"-"+String(x.getDate()).padStart(2,"0");return [iso(d),iso(f)]}
+const tcReq=(c,n)=>Math.min(100,Math.round(100*Math.min(n,c.semanas)/c.semanas*100)/100);
+function tcSemCalc(o,t,n,av){const c=tcCrono(t),k=tercCalc(o,t),fin=n>c.semanas;
+  const acumMax=fin?k.monto:Math.min(k.monto,n*c.pago),porAv=k.monto*av/100,tope=fin?(av>=100?k.monto:0):Math.min(acumMax,porAv);
+  const bruto=Math.max(0,Math.round(tope-k.pagado)),rep=Math.round(bruto*(+c.reparo||0)/100);
+  const hPend=(+c.herrCuotas||0)-k.herrN,herr=+c.herrCuota&&hPend>0&&n>=(+c.herrDesde||1)?Math.min(+c.herrCuota,bruto-rep):0;
+  return {c,k,fin,acumMax,porAv,tope,bruto,rep,herr,hNro:k.herrN+1,neto:bruto-rep-herr,req:tcReq(c,n)}}
+function tcBoxHtml(o,t,k){const c=tcCrono(t),n=tcProx(t),fin=n>c.semanas,fin2=n>c.semanas+1;
+  const L=tcCerradas(t),ult=L.length?t.cierres[L[L.length-1]]:null,avU=ult?+ult.av||0:0,reqU=L.length?tcReq(c,L[L.length-1]):0;
+  const s=fin2?null:tcSemCalc(o,t,n,avU),F=tcFechas(c,Math.min(n,c.semanas));
+  return `<div class="card" style="margin:0;background:var(--soft);border:2px dashed var(--gold);display:flex;flex-direction:column;gap:5px">
+    <b>📅 Pagos semanales · ${fin2?"cronograma terminado":fin?"saldo final":`semana ${n} de ${c.semanas}`}</b>
+    ${fin2?`<div class="note" style="margin:0">Se pagaron las ${c.semanas} semanas y el saldo final.</div>`:`
+    ${!fin&&F?`<div class="note" style="margin:0">${esc(fdate(F[0]))} al ${esc(fdate(F[1]))}</div>`:""}
+    <div class="row between note" style="margin:0"><span>Avance requerido</span><span>${fin?100:tcReq(c,n)} %</span></div>
+    <div class="row between note" style="margin:0"><span>Último avance aprobado</span><b class="${avU<reqU?"warn":""}">${L.length?avU+" %"+(avU<reqU?` (atrasado ${Math.round((reqU-avU)*100)/100} %)`:""):"—"}</b></div>
+    <div class="row between note" style="margin:0"><span>${fin?"Saldo final":"Máximo de esta semana"}</span><b>${fmt(fin?Math.max(0,k.monto-k.pagado):c.pago)}</b></div>`}
+    ${k.reparo?`<div class="row between note" style="margin:0"><span>Fondo de reparo retenido</span><span>${fmt(k.reparo)}</span></div>`:""}
+    ${c.herrCuota&&c.herrCuotas?`<div class="row between note" style="margin:0"><span>Herramientas descontadas</span><span>${fmt(k.herr)} (${k.herrN} de ${c.herrCuotas} cuotas)</span></div>`:""}
+    <div class="row" style="gap:6px;flex-wrap:wrap">${fin2?"":`<button class="btn pri sm" data-tcsem="${esc(t.id)}">${fin?"Pagar saldo final":"Cerrar semana "+n}</button>`}<button class="btn sm" data-tccrono="${esc(t.id)}">Ver cronograma</button></div></div>`}
+function openTcSemana(o,t){const c=tcCrono(t);if(!c)return;const n=tcProx(t),fin=n>c.semanas,F=tcFechas(c,Math.min(n,c.semanas));
+  const L=tcCerradas(t),avPrev=L.length?+t.cierres[L[L.length-1]].av||0:0;
+  openSheet(`<form id="ftsem" style="display:flex;flex-direction:column;gap:12px">${sheetHead((fin?"Saldo final":"Semana "+n)+" · "+tercNom(t))}
+    <p class="note" style="margin:0">${!fin&&F?esc(fdate(F[0]))+" al "+esc(fdate(F[1]))+" · ":""}${fin?"Se paga con la obra terminada al 100 % y aprobada.":"Avance según checklist, reporte diario y visita a la obra. Requerido: "+tcReq(c,n)+" %."}</p>
+    <label class="f">Avance aprobado acumulado (%)<input id="ts_av" inputmode="decimal" value="${fin?100:avPrev||""}" placeholder="Ej: ${tcReq(c,n)}"></label>
+    <div class="card" id="ts_calc" style="margin:0;background:var(--soft);display:flex;flex-direction:column;gap:5px"></div>
+    <label class="f" id="ts_hw" style="display:none">Cuota de herramientas a descontar<input id="ts_h" inputmode="decimal"></label>
+    <div class="two"><label class="f">Fecha del pago<input type="date" id="ts_f" value="${hoy()}"></label><label class="f">¿De qué caja sale?<select id="ts_caja">${CAJAS.map(x=>`<option ${x==="Lucas"?"selected":""}>${esc(x)}</option>`).join("")}</select></label></div>
+    <label class="row" style="font-size:14px;font-weight:600;gap:6px"><input type="checkbox" id="ts_rem" checked> 📄 Generar remito de pago para que firme</label>
+    <button class="btn pri" type="submit" id="ts_ok">Guardar y registrar el pago</button>
+    <p class="note" style="margin:0">Queda como salida de ${esc(o.nombre)} (Mano de obra y subcontratos) vinculada a ${esc(tercNom(t))}. Lo retenido por fondo de reparo queda anotado para devolverle al terminar la garantía.</p></form>`,sh=>{
+    sh.querySelector("[data-close]").onclick=closeSheet;let hTocado=false;
+    const fila=(l,v,cl,b)=>`<div class="row between" style="margin:0;gap:10px;${b?"border-top:1px solid var(--line);padding-top:5px":""}"><span class="${b?"":"note"}" style="flex:1">${b?`<b>${l}</b>`:l}</span>${b?`<b class="${cl||""}" style="white-space:nowrap">${v}</b>`:`<span class="${cl||""}" style="white-space:nowrap">${v}</span>`}</div>`;
+    const calc=()=>{const av=Math.max(0,Math.min(100,num($("#ts_av").value)));const s=tcSemCalc(o,t,n,av);
+      if(s.herr||hTocado){$("#ts_hw").style.display="";if(!hTocado)$("#ts_h").value=s.herr||""}else $("#ts_hw").style.display="none";
+      const h=Math.max(0,Math.min(s.bruto-s.rep,hTocado?num($("#ts_h").value):s.herr)),neto=s.bruto-s.rep-h;
+      $("#ts_calc").innerHTML=(s.fin?fila("Contrato",fmt(s.k.monto))+(av<100?`<div class="note" style="margin:0;color:var(--bad)"><b>El saldo final solo se paga con el avance al 100 %.</b></div>`:""):fila(`Máximo acumulado del cronograma (sem ${n})`,fmt(s.acumMax))+fila(`${av} % del contrato`,fmt(s.porAv)))
+        +fila("Ya le pagamos","− "+fmt(s.k.pagado))+fila(s.fin?"Saldo a pagar":"Pago de la semana",fmt(s.bruto),"",1)
+        +(s.rep?fila(`− Fondo de reparo ${s.c.reparo} %`,"− "+fmt(s.rep),"neg"):"")
+        +(h?fila(`− Cuota herramientas (Anexo II) ${s.hNro} de ${s.c.herrCuotas}`,"− "+fmt(h),"neg"):"")
+        +fila("Se le entrega",fmt(neto),"pos",1)
+        +(!s.fin&&s.bruto<s.c.pago&&s.bruto>=0&&s.tope<s.acumMax?`<div class="note" style="margin:0">No llega a los ${fmt(s.c.pago)} porque el avance no alcanza: la diferencia se le paga cuando recupere.</div>`:"");
+      $("#ts_ok").textContent=s.bruto>0?"Guardar y registrar el pago":"Cerrar la semana sin pago";$("#ts_rem").parentElement.style.display=s.bruto>0?"":"none";
+      return {s,av,h,neto}};
+    $("#ts_av").oninput=calc;$("#ts_h").oninput=()=>{hTocado=true;calc()};calc();
+    $("#ftsem").onsubmit=async ev=>{ev.preventDefault();if(!String($("#ts_av").value).trim())return toast("Poné el avance aprobado");const {s,av,h,neto}=calc();
+      if(s.fin&&av<100)return toast("El saldo final se paga con el avance al 100 %");
+      if(s.bruto>0&&neto<0)return toast("Los descuentos superan el pago");
+      const fecha=$("#ts_f").value||hoy();let movId="";
+      if(s.bruto>0){const d={fecha,tipo:"egreso",caja:$("#ts_caja").value,monto:neto,obra:o.id,categoria:"Mano de obra y subcontratos",terc:t.id,
+          detalle:`Pago ${s.fin?"saldo final":"semana "+n} a ${tercNom(t)}${t.trabajo?" – "+t.trabajo:""} (avance ${av} %)`,tercSem:n,tercAv:av,tercBruto:s.bruto,tercReparo:s.rep,tercHerr:h,creado:Date.now()};
+        if(t.proveedorId)d.proveedorId=t.proveedorId;
+        const nid=await save("movimientos",null,d);if(!nid)return;movId=typeof nid==="string"?nid:"";
+        if($("#ts_rem").checked)setTimeout(()=>emitirRemito({...d,id:movId},true),350)}
+      try{await guardarTercs(o,tercDe(o).map(x=>x.id===t.id?{...x,avance:Math.round(av),cierres:{...(x.cierres||{}),[n]:{av,fecha,movId}}}:x));if(!$("#ts_rem").checked||!s.bruto)closeSheet();toast(s.bruto>0?`Semana ${s.fin?"final":n} cerrada: ${fmt(neto)} a ${tercNom(t)}`:`Semana ${n} cerrada sin pago`)}
+      catch(err){toast("El pago se guardó pero no se pudo cerrar la semana: "+errMsg(err))}};
+  });
+}
+function openTcCrono(o,t){const c=tcCrono(t);if(!c)return;const k=tercCalc(o,t),L=tcCerradas(t),prox=tcProx(t);
+  const pagoDe=n=>k.P.filter(m=>+m.tercSem===n).reduce((a,m)=>a+(m.tercBruto!=null?+m.tercBruto:valorPesos(m)),0);
+  const filas=Array.from({length:c.semanas+1},(_,i)=>i+1).map(n=>{const fin=n>c.semanas,F=tcFechas(c,n),ci=(t.cierres||{})[n],p=pagoDe(n);
+    return `<tr style="${n===prox?"background:var(--accent-soft)":ci?"color:var(--muted)":""}"><td><b>${fin?"Saldo final":"Sem "+n}</b>${ci?' <span style="color:var(--good)">✓</span>':""}<br><span class="note">${fin?"con 100 %":F?esc(fdate(F[0]).slice(0,5))+"–"+esc(fdate(F[1]).slice(0,5)):""}</span></td><td>${fmt(fin?k.monto:Math.min(k.monto,n*c.pago))}</td><td>${fin?100:tcReq(c,n)} %</td><td>${ci?esc(String(ci.av))+" %":""}</td><td>${ci?(p?fmt(p):"sin pago"):fin?`<span class="note">${fmt(k.monto-c.pago*c.semanas)}</span>`:""}</td></tr>`}).join("");
+  openSheet(`<div style="display:flex;flex-direction:column;gap:12px">${sheetHead("Cronograma · "+tercNom(t))}
+    <div style="overflow-x:auto"><style>.tcrt td,.tcrt th{white-space:nowrap;padding:6px 3px;border-bottom:1px solid var(--line);vertical-align:top}.tcrt td:first-child{white-space:normal;width:70px}</style><table class="tcrt" style="width:100%;border-collapse:collapse;font-size:12px"><tr class="note"><th align="left">Semana</th><th align="left">Acum. máx.</th><th align="left">Req.</th><th align="left">Aprob.</th><th align="left">Pagado</th></tr>${filas}</table></div>
+    <p class="note" style="margin:0">Contrato ${fmt(k.monto)} · ${c.semanas} pagos de hasta ${fmt(c.pago)} y saldo final ${fmt(k.monto-c.pago*c.semanas)}. "Pagado" es lo que se descuenta del contrato (incluye lo retenido). Si se aceptan días perdidos por lluvia o falta de materiales, cambiá el inicio en Editar y se corre todo.</p>
+    ${L.length?`<button class="btn danger sm" id="tcr_undo" style="align-self:flex-start">Deshacer el cierre de la ${L[L.length-1]>c.semanas?"semana final":"semana "+L[L.length-1]}</button>`:""}</div>`,sh=>{
+    sh.querySelector("[data-close]").onclick=closeSheet;const u=$("#tcr_undo");
+    if(u)u.onclick=async ev=>{const b=ev.target;if(!b.dataset.sure){b.dataset.sure=1;b.textContent="Tocá de nuevo: también se borra el pago de esa semana";return}
+      const n=L[L.length-1],ci=t.cierres[n];
+      try{if(ci&&ci.movId)await db.collection("movimientos").doc(ci.movId).delete();const {[n]:_,...resto}=t.cierres;
+        const prev=Object.keys(resto).map(Number).sort((a,b)=>a-b).pop();
+        await guardarTercs(o,tercDe(o).map(x=>x.id===t.id?{...x,cierres:resto,avance:prev?Math.round(+resto[prev].av||0):0}:x));closeSheet();toast("Cierre deshecho")}catch(err){toast(errMsg(err))}};
   });
 }
 function openTercVinc(o,t){const c=tercCandidatos(o,t),k=tercCalc(o,t);
