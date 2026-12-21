@@ -1239,7 +1239,7 @@ function openMov(m,preset){
       setTimeout(()=>$("#m_cat")&&$("#m_cat").dispatchEvent(new Event("change")),0)};
     /* cruce con la planilla de sueldos de la caja: sugiere "es sueldo de…" y lo deja pagado en la planilla */
     st.sue="";
-    const sueCruce=()=>{const w=$("#wSue");if(!w)return;const eg=st.tipo==="egreso"&&st.pago!=="tarjeta"&&!e;const P=eg?plDeCaja($("#m_caja").value,$("#m_fecha").value):null,L=plPend(P);
+    const sueCruce=()=>{const w=$("#wSue");if(!w)return;const eg=st.tipo==="egreso"&&st.pago!=="tarjeta"&&!e;const P=eg&&$("#m_caja").value==="Lucas"?plDeCaja("Lucas",$("#m_fecha").value):null,L=plPend(P);
       if(!L.length){w.style.display="none";st.sue="";return}
       if(st.dest==="sueldos"){if(st.sue&&!L.some(f=>f.empId===st.sue))st.sue="";
         w.innerHTML=`<label class="f" style="margin:0">👷 ¿A quién le pagaste el sueldo?<select id="m_sue"><option value="">No está en la planilla</option>${L.map(f=>`<option value="${esc(f.empId)}" ${st.sue===f.empId?"selected":""}>${esc(f.nombre)} · le falta cobrar ${fmt(f.pagado)}</option>`).join("")}</select></label>
