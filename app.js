@@ -1160,6 +1160,7 @@ async function save(coll,id,data){
 function openMov(m,preset){
   if(m&&m.tipo==="pagoTarjeta"){if(confirm(`${m.detalle||"Pago de tarjeta"}: ${fmt(m.monto)} desde la caja ${m.caja}.\n\n¿Querés borrar este pago?`))db.collection("movimientos").doc(m.id).delete().then(()=>toast("Pago borrado")).catch(e=>toast(errMsg(e)));return}
   if(isEnc()&&!S.perfil?.caja)return toast("Tu usuario no tiene caja asignada. Pedile a administración que te la asigne.");
+  if(!m&&cartelAdmin(()=>openMov(m,preset)))return;  /* antes de cargar, que mire lo que ya cargó administración */
   const e=!!m; m=m||{fecha:hoy(),tipo:"egreso",caja:isEnc()?S.perfil.caja:(S.filt.caja!=="Todas"?S.filt.caja:"General"),obra:"",categoria:"Materiales",...(preset||{})};
   const legacyUsd=!!m.usd&&!m.moneda&&m.tipo!=="cambio";
   const pasarADolares=legacyUsd&&(m.tipo==="pase"||!(+m.monto));
@@ -1677,6 +1678,7 @@ async function runPack(){if(!soloTami())return;
   if(!confirm(`${cfgTxt?cfgTxt+"\n\n":""}Se van a cargar ${total} registros nuevos${res?" ("+res+")":""}.${aBorrar.length?`\nSe borran ${aBorrar.length} que quedan reemplazados:\n`+aBorrar.map(b=>"• "+b.motivo).join("\n"):""}${salteados.length?`\n\nSe saltean ${salteados.length} porque ya estaban:\n`+salteados.slice(0,15).join("\n")+(salteados.length>15?"\n…":""):""}\n\n¿Seguimos?`))return;
   S.importing={n:0,total};render();busy(`Importando 0 de ${total}…`);
   try{
+    if(by.movimientos){const ahora=new Date().toISOString();by.movimientos.forEach(r=>r.actualizado=ahora)}  /* hora de carga, también en los que se corrigen */
     for(const [t,rows] of Object.entries(by)){
       for(let i=0;i<rows.length;i+=200){const {error}=await sb.from(t).upsert(rows.slice(i,i+200));if(error)throw error;S.importing.n+=Math.min(200,rows.length-i);busyMsg(`Importando ${S.importing.n} de ${total}…`);render()}
     }
@@ -2437,7 +2439,7 @@ async function copiaSeguridad(){if(!soloTami())return;
 const TABLAS={movimientos:"movs",cierres:"cierres",obras:"obras",jornales:"jorn",bitacora:"bit",presupuestos:"pres",inventario:"inv",empleados:"emp",sueldos:"liqs",clientes:"cli",proveedores:"prov",agenda:"agenda",stock:"stock",config:null};
 function mapErr(e){const m=(e&&e.message||"")+"";return {code:(e&&e.code==="42501")||/row-level security|permission/i.test(m)?"invalid_argument":"unavailable",message:m}}
 async function cargarTabla(t){
-  let all=[];for(let from=0;;from+=1000){const {data,error}=await sb.from(t).select("id,data,creado_por").range(from,from+999);
+  let all=[];for(let from=0;;from+=1000){const {data,error}=await sb.from(t).select("id,data,creado_por"+(t==="movimientos"?",actualizado":"")).range(from,from+999);
     if(error&&t==="cierres"){S.cierres=[];S.sinCierres=true;return}
     if(error&&t==="agenda"){S.agenda=[];S.sinAgenda=true;return}
     if(error&&t==="stock"){S.stock=[];S.sinStock=true;return}  /* la tabla todavía no existe: la app sigue andando */
@@ -2446,6 +2448,7 @@ async function cargarTabla(t){
     const im=all.find(r=>r.id==="importacion");S.imp=im?im.data:null;
     const li=all.find(r=>r.id==="lista");S.lista=li&&Array.isArray(li.data.items)?li.data.items:null}
   else S[TABLAS[t]]=all.map(r=>({...r.data,id:r.id,_por:r.creado_por}));
+  if(t==="movimientos")S.movAct=new Map(all.map(r=>[r.id,r.actualizado||""]));  /* hora real de carga, aparte para que no se guarde dentro del movimiento */
   if(t==="obras")S.obras.forEach(o=>{if(typeof o.nombre!=="string"||!o.nombre.trim())o.nombre=o.id;if(!o.estado)o.estado="En curso"});  /* una obra sin nombre no traba la app */
   if(t==="presupuestos"){S.presMS=S.pres.filter(p=>p.unidad==="suelo");S.pres=S.pres.filter(p=>p.unidad!=="suelo")}
   if(t==="sueldos"){S.liqsPend=S.liqs.filter(l=>String(l.id).startsWith("pend-"));S.liqs=S.liqs.filter(l=>!String(l.id).startsWith("pend-"))}
@@ -2473,9 +2476,9 @@ async function iniciar(session,force){
   iniciado=true;S.auth="in";render();
   let pend=new Set(),tm=null;
   sb.channel("cambios").on("postgres_changes",{event:"*",schema:"public"},p=>{if(!(p.table in TABLAS))return;pend.add(p.table);clearTimeout(tm);
-    tm=setTimeout(async()=>{const ts=[...pend];pend.clear();for(const t of ts){try{await cargarTabla(t)}catch(e){}}safeRender()},400)}).subscribe();
+    tm=setTimeout(async()=>{const ts=[...pend];pend.clear();for(const t of ts){try{await cargarTabla(t)}catch(e){}}safeRender();if(ts.includes("movimientos"))cartelAdmin()},400)}).subscribe();
   iniciarNovedades();
-  cartelAvisos();
+  if(!cartelAdmin(cartelAvisos))cartelAvisos();
 }
 render();
 if(configurado()){
@@ -4301,6 +4304,28 @@ async function activarAvisos(){
     if(r.error)return toast("No se pudo guardar: "+r.error.message);
     S.avisos="on";render();toast("🔔 Avisos activados")}
   catch(e){toast("No se pudieron activar: "+(e.message||e))}}
+/* cartel con lo que otra persona cargó en la caja del usuario desde la última vez que tocó "Ya los vi" (pedido de Tami 21/12) */
+const ADM_DESDE=Date.parse("2026-12-21T00:00:00-03:00");
+const claveAdm=()=>"movsAdmVistos_"+S.uid;
+function movsAdmin(){const c=S.perfil&&S.perfil.caja;if(!c||esTami(S.perfil)||!S.movAct)return [];
+  let desde=0;try{desde=+localStorage.getItem(claveAdm())||0}catch(_){}
+  if(!desde)desde=Math.max(ADM_DESDE,Date.now()-3*864e5);
+  return S.movs.filter(m=>(m.caja===c||m.cajaDestino===c)&&m._por&&m._por!==S.uid).map(m=>({m,ts:Date.parse(S.movAct.get(m.id))||0})).filter(x=>x.ts>desde)
+    .sort((a,b)=>b.ts-a.ts||(b.m.fecha||"").localeCompare(a.m.fecha||""))}
+const horaCarga=ts=>{const d=new Date(ts),z={timeZone:"America/Argentina/Cordoba"};return d.toLocaleDateString("es-AR",{...z,day:"2-digit",month:"2-digit"})+" a las "+d.toLocaleTimeString("es-AR",{...z,hour:"2-digit",minute:"2-digit",hour12:false})};
+function cartelAdmin(luego){const L=movsAdmin();if(!L.length||$("#sheetBg").classList.contains("open"))return false;
+  const c=S.perfil.caja,grupos=[];for(const x of L){const h=horaCarga(x.ts);let g=grupos.find(y=>y.h===h);if(!g)grupos.push(g={h,L:[]});g.L.push(x.m)}
+  const fila=m=>{const entra=m.tipo==="ingreso"||(m.tipo==="pase"&&m.cajaDestino===c),mt=esUsd(m)?fmtU(m.usd):fmt(m.monto);
+    const que=m.tipo==="pase"?(entra?`Pase de ${m.caja} a tu caja`:`Pase de tu caja a ${m.cajaDestino}`):m.tipo==="cambio"?"Cambio de dólares":entra?"Entrada":"Gasto";
+    return `<div class="item"><span class="t">${esc(m.detalle||m.categoria||que)}</span><span class="s">${esc(que)} · del ${esc(fdate(m.fecha))}</span><span class="m">${entra||m.tipo==="cambio"?"+":"−"} ${mt}</span></div>`};
+  openSheet(`<div style="display:flex;flex-direction:column;gap:14px">
+      <div style="text-align:center"><div style="font-size:52px;line-height:1">📋</div>
+      <h2 style="font-size:23px;margin:8px 0 0">Administración cargó ${L.length===1?"un movimiento":L.length+" movimientos"} en tu caja</h2></div>
+      <p style="font-size:16px;margin:0;text-align:center"><b>Miralos antes de cargar</b>, así no quedan repetidos.</p>
+      ${grupos.map(g=>`<div><div class="note" style="margin-bottom:6px">🕒 Cargado el <b>${esc(g.h)}</b></div><div class="list">${g.L.map(fila).join("")}</div></div>`).join("")}
+      <button class="btn pri" type="button" id="adm_ok" style="font-size:18px;padding:14px">Ya los vi</button></div>`,
+    sh=>{sh.querySelector("#adm_ok").onclick=()=>{try{localStorage.setItem(claveAdm(),String(Math.max(...L.map(x=>x.ts))))}catch(_){}closeSheet();if(luego)luego()}});
+  return true}
 /* cartel grande al entrar si el celular no tiene los avisos activados (pedido de Tami 16/12) */
 async function cartelAvisos(){try{
   if(sessionStorage.getItem("cartelAvisos"))return;
