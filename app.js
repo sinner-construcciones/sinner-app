@@ -1206,6 +1206,7 @@ function openMov(m,preset){
       <label class="f" id="wTerc" style="display:none">🤝 ¿Es un pago al tercerizado de la obra?<select id="m_terc"></select></label>
     </div>
     <label class="f" id="wEmp" style="display:none">¿A quién se le dio el adelanto?<select id="m_emp"><option value="">Elegí…</option>${[...S.emp].filter(x=>x.activo!==false||x.id===m.empleadoId).sort((a,b)=>a.nombre.localeCompare(b.nombre)).map(x=>`<option value="${esc(x.id)}" ${m.empleadoId===x.id?"selected":""}>${esc(x.nombre)}</option>`).join("")}</select></label>
+    <div class="card" id="wSue" style="display:none;margin:0;flex-direction:column;gap:8px;border-color:var(--accent);background:var(--accent-soft)"></div>
     <label class="f" id="wVeh">Vehículo<select id="m_veh"><option value="">—</option>${vehs().map(v=>`<option value="${esc(v.id)}" ${m.vehiculo===v.id?"selected":""}>${esc(v.nombre)}${v.patente?" · "+esc(v.patente):""}</option>`).join("")}</select></label>
     ${S.prov.length||!isEnc()?`<label class="f" id="wProv">¿A quién se le pagó? <span class="note">(contacto o proveedor, opcional)</span><select id="m_prov" data-lista="prov"><option value="">—</option>${[...S.prov].sort((a,b)=>a.nombre.localeCompare(b.nombre)).map(p=>`<option value="${esc(p.id)}" ${m.proveedorId===p.id?"selected":""}>${esc(p.nombre)}${p.rubro?" · "+esc(p.rubro):""}</option>`).join("")}${optAdd().replace("Agregar otro","Contacto nuevo")}</select></label>`:""}
     ${isEnc()?"":`<div id="wStock" class="card" style="margin:0;display:none;flex-direction:column;gap:6px"><label style="display:flex;gap:8px;align-items:center;font-weight:600"><input type="checkbox" id="m_stk"> 📦 Sumar al stock de la obra</label><div id="m_stkRows" style="display:none;flex-direction:column;gap:6px"></div><button type="button" class="btn sm" id="m_stkAdd" style="display:none;align-self:flex-start">+ Otro material</button></div>`}
@@ -1236,6 +1237,20 @@ function openMov(m,preset){
       const uno=eg&&(st.dest==="federico"||st.dest==="numa");$("#wCat").style.display=uno?"none":"flex";
       $("#lblCat").textContent=eg?"¿Qué se pagó?":"Categoría";
       setTimeout(()=>$("#m_cat")&&$("#m_cat").dispatchEvent(new Event("change")),0)};
+    /* cruce con la planilla de sueldos de la caja: sugiere "es sueldo de…" y lo deja pagado en la planilla */
+    st.sue="";
+    const sueCruce=()=>{const w=$("#wSue");if(!w)return;const eg=st.tipo==="egreso"&&st.pago!=="tarjeta"&&!e;const P=eg?plDeCaja($("#m_caja").value,$("#m_fecha").value):null,L=plPend(P);
+      if(!L.length){w.style.display="none";st.sue="";return}
+      if(st.dest==="sueldos"){if(st.sue&&!L.some(f=>f.empId===st.sue))st.sue="";
+        w.innerHTML=`<label class="f" style="margin:0">👷 ¿A quién le pagaste el sueldo?<select id="m_sue"><option value="">No está en la planilla</option>${L.map(f=>`<option value="${esc(f.empId)}" ${st.sue===f.empId?"selected":""}>${esc(f.nombre)} · le falta cobrar ${fmt(f.pagado)}</option>`).join("")}</select></label>
+          <span class="note" style="margin:0">Planilla de la caja ${esc(P.caja)}, semana del ${esc(fdate(P.desde).slice(0,5))}. Al guardar queda <b>pagado en la planilla</b> (no se carga dos veces).</span>`;
+        w.style.display="flex";$("#m_sue").onchange=()=>{st.sue=$("#m_sue").value;const f=L.find(x=>x.empId===st.sue);if(f){if(!num($("#m_monto").value))$("#m_monto").value=f.pagado;const c=f.tipo==="fijo"?"Sueldos fijos":"Jornales de la semana";if([...$("#m_cat").options].some(o=>o.value===c))$("#m_cat").value=c}};return}
+      st.sue="";const det=nrmTxt($("#m_det").value),mon=num($("#m_monto").value);
+      const hit=L.find(f=>{const n=nrmTxt(f.nombre).split(" ")[0];return n.length>2&&(" "+det+" ").includes(" "+n+" ")})||(mon?L.find(f=>Math.abs(+f.pagado-mon)<1):null);
+      if(!hit){w.style.display="none";return}
+      w.innerHTML=`<span style="font-weight:600">💡 ¿Es el sueldo de ${esc(hit.nombre)}?</span><span class="note" style="margin:0">En la planilla de la caja ${esc(P.caja)} le falta cobrar <b>${fmt(hit.pagado)}</b> esta semana.</span><button type="button" class="btn sm pri" id="m_sueSi" style="align-self:flex-start">Sí, es sueldo</button>`;
+      w.style.display="flex";$("#m_sueSi").onclick=()=>{st.dest="sueldos";st.sue=hit.empId;if(!num($("#m_monto").value))$("#m_monto").value=hit.pagado;upd();const c=hit.tipo==="fijo"?"Sueldos fijos":"Jornales de la semana";setTimeout(()=>{if([...$("#m_cat").options].some(o=>o.value===c))$("#m_cat").value=c},5)}};
+    $("#m_det").addEventListener("input",()=>{if(st.dest!=="sueldos")sueCruce()});$("#m_monto").addEventListener("change",()=>{if(st.dest!=="sueldos")sueCruce()});$("#m_fecha").addEventListener("change",()=>upd());
     const upd=()=>{pintarDest();sh.querySelectorAll("#segTipo button").forEach(b=>b.setAttribute("aria-pressed",b.dataset.t===st.tipo));
       const tc=st.tipo==="egreso"&&st.pago==="tarjeta"&&!isEnc();if(tc)st.mon="ARS";
       {const mvT=st.tipo==="mover",cj=$("#m_caja").value,dst=$("#m_dest").value,L=["Efectivo",...cuentasDe(cj)],LD=["Efectivo",...cuentasDe(dst)];
@@ -1264,7 +1279,7 @@ function openMov(m,preset){
       $("#wMonto").style.display=usd?"none":"";$("#lblMonto").textContent=soloCambio?"Pesos que te dieron":st.tipo==="mover"?"Pesos que pasaste":"Monto en pesos";usdInfo();
       if($("#wRem"))$("#wRem").style.display=st.tipo==="egreso"?"":"none";
       $("#wVeh").style.display=st.tipo==="egreso"&&vehs().length&&/combustible|mantenimiento veh|vi[aá]tic|veh[ií]culo/i.test($("#m_cat").value)?"":"none";
-      $("#wRubP").style.display=st.tipo==="egreso"&&st.dest==="federico"?"":"none";
+      $("#wRubP").style.display=st.tipo==="egreso"&&st.dest==="federico"?"":"none";sueCruce();
       {const ob=S.obras.find(x=>x.id===$("#m_obra").value),T=st.tipo==="egreso"&&st.dest==="obra"&&!isEnc()?tercDe(ob):[],sel=$("#m_terc"),k=(ob?ob.id:"")+"|"+T.map(t=>t.id).join(",");
        if(sel.dataset.k!==k){const cur=sel.dataset.k==null?(m.terc||""):sel.value;sel.innerHTML=`<option value="">No</option>`+T.map(t=>`<option value="${esc(t.id)}" ${cur===t.id?"selected":""}>Sí, a ${esc(tercNom(t))}${t.trabajo?" ("+esc(t.trabajo)+")":""}</option>`).join("");sel.dataset.k=k}
        $("#wTerc").style.display=T.length?"":"none";const tu=T.length&&(T.find(t=>t.id===sel.value)||{}).moneda==="USD";
@@ -1343,8 +1358,12 @@ function openMov(m,preset){
       const rem=!e&&st.tipo==="egreso"&&$("#m_rem")&&$("#m_rem").checked;
       const pd=$("#m_pagoDe");if(pd&&pd.value){d.caja=pd.value;d.cargadoPor=(S.perfil&&S.perfil.nombre)||"encargado";d.detalle=(d.detalle?d.detalle+" ":"")+"(cargado por "+d.cargadoPor+")"}
       const stkRows=!isEnc()&&$("#m_stk")&&$("#m_stk").checked&&d.tipo==="egreso"?[...document.querySelectorAll("#m_stkRows [data-srow]")].map(r=>({material:r.querySelector("[data-k=mat]").value.trim(),cant:num(r.querySelector("[data-k=cant]").value),unidad:r.querySelector("[data-k=uni]").value})).filter(x=>x.material&&x.cant):[];
-      if(!e&&!confirmarDuplicado(d,null))return;
+      const sueP=!e&&st.sue&&d.tipo==="egreso"&&st.dest==="sueldos"?plDeCaja(d.caja,d.fecha):null,sueF=sueP&&sueP.filas.find(f=>f.empId===st.sue&&!f.movId);
+      if(sueF){Object.assign(d,{obra:sueF.tipo==="fijo"?"_sueldos":"_jornales",categoria:sueF.tipo==="fijo"?"Sueldos fijos":"Sueldos",empleadoId:sueF.empId,liquidacion:plLiqId(sueP),planilla:sueP.id,planillaCaja:sueP.caja,...(sueF.tipo!=="fijo"&&sueF.obra?{obraTrabajo:sueF.obra}:{})});
+        sueF.pagado=monto;sueF.pagadoAuto=false;sueF.paga=d.caja;if(!d.detalle)d.detalle=plDetalle(sueP,sueF)}
+      if(!e&&!sueF&&!confirmarDuplicado(d,null))return;
       const nid=await save("movimientos",m.id,d);
+      if(nid&&sueF){sueF.movId=typeof nid==="string"?nid:null;sueF.pagadoFecha=d.fecha;plCalc(sueF);await plPersist(sueP,true);if(S.pl&&S.pl.id===sueP.id)S.pl=null}
       if(nid&&stkRows.length){const mid=typeof nid==="string"?nid:m.id;const ob=d.obra&&!d.obra.startsWith("_")?d.obra:"_empresa";
         try{for(const [i,x] of stkRows.entries())await db.collection("stock").doc("st"+Date.now()+"_"+i).set({obra:ob,material:x.material,unidad:x.unidad,cant:x.cant,tipo:"compra",fecha:d.fecha,movId:mid,nota:d.detalle||"",porNombre:(S.perfil&&S.perfil.nombre)||"",creado:Date.now()});toast("Sumado al stock")}catch(e){toast("El gasto se guardó, pero no se pudo sumar al stock: "+errMsg(e))}}
       if(nid&&d.tipo==="mover"){const cid=m.comisionMovId||"";const ref=db.collection("movimientos").doc(cid||undefined);
@@ -3257,6 +3276,13 @@ function bindPlanilla(V){if(!puedeSue())return;const P=plActual();
     if(confirm(`Planilla del ${fdate(P.desde)} al ${fdate(P.hasta)}\nSaldo a pagar ${fmt(T.saldo)} · pagado ${fmt(T.pagado)}\nRecibido ${fmt(T.rec)} · ${T.sobra>=0?"sobra":"pusiste"} ${fmt(Math.abs(T.sobra))}\n\n¿La envío a administración?`))guardar("enviada")};
   const rb=$("#pl_reabrir");if(rb)rb.onclick=()=>{P.estado="borrador";render()};
   $("#pl_print").onclick=()=>{leerExtras();imprimirPlanilla(P)}}
+/* planilla de una caja para la semana de una fecha (sin tocar la que está abierta en pantalla) */
+function semanaDe(f){const d=new Date(f+"T12:00:00");const a=new Date(d);a.setDate(d.getDate()-((d.getDay()+6)%7));const b=new Date(a);b.setDate(a.getDate()+5);return [isoD(a),isoD(b)]}
+function plDeCaja(caja,fecha){if(!puedeSue()||!CAJAS.includes(caja))return null;if(isEnc()&&caja!==(S.perfil&&S.perfil.caja))return null;
+  const bk={pl:S.pl,c:S.plCajaAdm,sem:S.plSem};let P=null;
+  try{S.plCajaAdm=caja;S.plSem=semanaDe(fecha||hoy());S.pl=null;P=plActual()}catch(_){P=null}finally{S.pl=bk.pl;S.plCajaAdm=bk.c;S.plSem=bk.sem}
+  if(!P||P.caja!==caja||P.estado==="cerrada")return null;return P}
+const plPend=P=>P?P.filas.filter(f=>!f.movId&&!f.pagadoEn&&!f.noCobra&&(+f.pagado||0)>0):[];
 async function plPersist(P,silencioso){const T=plTot(P);const d={...P,filasPdf:T.F.map(f=>({nombre:f.nombre,dias:f.dias,jornal:f.jornal,bruto:f.total,adelanto:f.adelanto,pasajes:0,saldo:f.saldo,fijoTipo:f.tipo==="fijo",fijo:f.fijo,obraTxt:plGrupo(f)})),totalPdf:T.saldo,
     subidaPor:P.subidaPor||(S.perfil&&S.perfil.nombre)||"encargado",creado:P.creado||Date.now()};delete d.id;if(!P.creado)P.creado=d.creado;
   if(silencioso){try{await db.collection("sueldos").doc(P.id).set(d)}catch(e){toast("No se pudo guardar la planilla: "+errMsg(e))}}else await db.collection("sueldos").doc(P.id).set(d)}
