@@ -4285,11 +4285,15 @@ function pintarNovSheet(){const sh=$("#sheet");if(!sh.querySelector("#novSheet")
   sh.querySelector("#novChips").innerHTML=NOV_FILTROS.map(([k,t])=>`<button class="chip" type="button" aria-pressed="${S.novFiltro===k}" data-nf="${k}">${t}</button>`).join("");
   sh.querySelector("#novLista").innerHTML=G.length?G.map((g,i)=>{const n=g[0],t=novTitulo(g,true),nueva=g.some(x=>x.ts>S.novPrev&&x.actor!==S.uid);
       const sub=g.length>1?[n.obra_nombre,novCuando(g[g.length-1].ts)+" a "+novCuando(n.ts).split(" ").pop()].filter(Boolean).join(" · "):[novCuando(n.ts),novDetalle(n)].filter(Boolean).join(" · ");
-      return `<button type="button" class="novItem${nueva?" nueva":""}" data-ni="${i}"><span class="ico">${t.ico}</span><span style="flex:1"><span>${t.txt}</span><div class="sub">${esc(sub)}</div></span>${nueva?'<span class="pt"></span>':""}</button>`}).join("")
+      return `<div class="novFila${nueva?" nueva":""}"><button type="button" class="novItem" data-ni="${i}"><span class="ico">${t.ico}</span><span style="flex:1"><span>${t.txt}</span><div class="sub">${esc(sub)}</div></span>${nueva?'<span class="pt"></span>':""}</button><button type="button" class="novX" data-nx="${i}" aria-label="Borrar esta novedad" title="Borrar">✕</button></div>`}).join("")
     :`<div class="empty" style="padding:18px 4px;color:var(--muted)">Todavía no hay novedades${S.novFiltro==="todas"?"":" de este tipo"}. Apenas alguien cargue algo, aparece acá.</div>`;
   sh.querySelector("#novCel").innerHTML=novSwitchHtml();
   sh.querySelectorAll("[data-nf]").forEach(b=>b.onclick=()=>{S.novFiltro=b.dataset.nf;pintarNovSheet()});
   sh.querySelectorAll("[data-ni]").forEach(b=>b.onclick=()=>{const n=G[+b.dataset.ni][0];closeSheet();location.hash=NOV_VISTA[n.tabla]||"portada"});
+  sh.querySelectorAll("[data-nx]").forEach(b=>b.onclick=async()=>{const ids=G[+b.dataset.nx].map(x=>x.id);b.disabled=true;
+    const {error}=await sb.from("novedades").delete().in("id",ids);
+    if(error){b.disabled=false;return toast("No se pudo borrar: "+error.message)}
+    S.novs=S.novs.filter(x=>!ids.includes(x.id));pintarNov();pintarNovSheet();toast(ids.length>1?"Novedades borradas":"Novedad borrada")});
   const ac=sh.querySelector("#nov_act");if(ac)ac.onclick=async()=>{await activarAvisos();await estadoAvisos();
     S.novCel=true;await sb.from("novedades_vistas").upsert({user_id:S.uid,hasta:S.novVista,celular:true});pintarNovSheet()};
   const cb=sh.querySelector("#nov_cel");if(cb)cb.onchange=async()=>{S.novCel=cb.checked;
