@@ -65,8 +65,10 @@ function efectoCuentas(m,c){const o={},v=+m.monto||0;const add=(k,x)=>{k=k||"Efe
   if(m.caja!==c)return o;
   if(m.tipo==="cambio"){add(m.cuenta,v);return o}
   add(m.cuenta,m.tipo==="ingreso"?v:-v);return o}
-function saldosCuentas(c,hasta){const I=inicioCaja(c);const o={Efectivo:I.ars};for(const k of cuentasDe(c))o[k]=o[k]||0;
-  for(const m of S.movs){const f=m.fecha||"";if(I.desde&&f<I.desde)continue;if(hasta&&f>hasta)continue;for(const [k,x] of Object.entries(efectoCuentas(m,c)))o[k]=(o[k]||0)+x}
+/* "BANCOR", "Bancor" y "bancor " son la misma cuenta: se comparan sin mayúsculas, acentos ni espacios */
+const ctaKey=k=>norm(k).replace(/\s+/g,"");
+function saldosCuentas(c,hasta){const I=inicioCaja(c);const o={Efectivo:I.ars},nom={efectivo:"Efectivo"};for(const k of cuentasDe(c)){const kk=nom[ctaKey(k)]||(nom[ctaKey(k)]=k);o[kk]=o[kk]||0}
+  for(const m of S.movs){const f=m.fecha||"";if(I.desde&&f<I.desde)continue;if(hasta&&f>hasta)continue;for(const [k,x] of Object.entries(efectoCuentas(m,c))){const kk=nom[ctaKey(k)]||(nom[ctaKey(k)]=k);o[kk]=(o[kk]||0)+x}}
   return o}
 function efecto(m,c){const v=+m.monto||0,u=+m.usd||0;
   if(m.tipo==="mover")return [0,0];
@@ -152,7 +154,7 @@ function saldoObra(o,r){const ad=adicDe(o);if(!o.contratoUsd&&!ad.usd&&!ad.ars)r
 const aUsd=n=>{const b=num(S.cfg.cotizacion);return b?"≈ "+fmtU(Math.round(n/b)):""};
 
 /* ---------- navegación ---------- */
-const VERSION="22/12 12:58";
+const VERSION="22/12 13:01";
 const VIEWS=["tarjetas","usd","fede","portada","inicio","cierre","empresa","sueldos","legajo","clientes","cliente","proveedores","proveedor","contactos","archivos","caja","jornales","bitacora","obras","presupuestos","buscar","encargados","proyeccion","agenda","sec-inicio","sec-dinero","sec-obras","sec-personal","sec-empresa","sec-admin","ms","msd","general","pronto","stock","posibles","posible","fijos","planilla","seguridad"];
 const VIEWS_ENC=["portada","inicio","caja","cierre","jornales","bitacora","agenda","stock"];
 /* "bitacora" = tercerizado: solo carga la bitácora (con fotos) de sus obras y usa la agenda. Para el resto de la app cuenta como encargado */
@@ -1059,7 +1061,7 @@ const lx=(k,base)=>{const ex=((S.cfg.listasExtra||{})[k])||[];return [...base,..
 async function guardarCfg(campos){const {id:_i,_por:_p,...resto}=S.cfg;try{await db.doc("config/general").set({...resto,...campos});Object.assign(S.cfg,campos);return true}catch(e){toast(errMsg(e));return false}}
 async function agregarALista(k,nombre){
   if(k.startsWith("cat:"))return agregarCategoria(k.slice(4),nombre);
-  if(k.startsWith("cuenta:")){const c=k.slice(7),L=cuentasDe(c);if(norm(nombre)==="efectivo"||L.some(x=>norm(x)===norm(nombre)))return true;
+  if(k.startsWith("cuenta:")){const c=k.slice(7),L=cuentasDe(c);if(ctaKey(nombre)==="efectivo"||L.some(x=>ctaKey(x)===ctaKey(nombre)))return true;
     return guardarCfg({cuentas:{...(S.cfg.cuentas||DEF_CFG.cuentas),[c]:[...L,nombre]}})}
   if(k==="tarjetas"||k==="duenosMaquinas"){const L=k==="tarjetas"?(S.cfg.tarjetas&&S.cfg.tarjetas.length?S.cfg.tarjetas:["Bancor Federico"]):duenosMS();
     return L.some(x=>norm(x)===norm(nombre))||guardarCfg({[k]:[...L,nombre]})}
@@ -1080,7 +1082,7 @@ document.addEventListener("change",async ev=>{const s=ev.target;if(!(s instanceo
   s.value=prev!=null&&[...s.options].some(o=>o.value===prev)?prev:s.options[0].value;
   const lab=s.closest("label");const tit=s.dataset.titulo||TIT_LISTA[k]||(lab?lab.firstChild.textContent.trim():"la lista");
   const t=await pedirNombreLista(tit,ficha);if(!t)return;
-  let o=ficha?null:[...s.options].find(x=>x.value!==OPC_ADD&&norm(x.value)===norm(t));
+  let o=ficha?null:[...s.options].find(x=>x.value!==OPC_ADD&&ctaKey(x.value)===ctaKey(t));
   if(!o){let val=t;if(ficha){val=await save(k==="prov"?"proveedores":"clientes",null,k==="prov"?{nombre:t,esProveedor:false,tipoContacto:"otro"}:{nombre:t});if(!val)return}
     else if(!await agregarALista(k,t))return;
     o=new Option(t,val);s.insertBefore(o,s.querySelector(`option[value="${OPC_ADD}"]`))}
@@ -1242,7 +1244,8 @@ function openMov(m,preset){
     const upd=()=>{pintarDest();sh.querySelectorAll("#segTipo button").forEach(b=>b.setAttribute("aria-pressed",b.dataset.t===st.tipo));
       const tc=st.tipo==="egreso"&&st.pago==="tarjeta"&&!isEnc();if(tc)st.mon="ARS";
       {const mvT=st.tipo==="mover",cj=$("#m_caja").value,dst=$("#m_dest").value,L=["Efectivo",...cuentasDe(cj)],LD=["Efectivo",...cuentasDe(dst)];
-       const fill=(sel,opts,val,cj2,propia)=>{const v0=sel.value!==OPC_ADD&&sel.value,cur=v0||val||"Efectivo";if(!opts.includes(cur)&&cur===val&&propia)opts=[...opts,cur];
+       const fill=(sel,opts,val,cj2,propia)=>{opts=opts.filter((o,i)=>opts.findIndex(x=>ctaKey(x)===ctaKey(o))===i);const v0=sel.value!==OPC_ADD&&sel.value;let cur=v0||val||"Efectivo";
+         const igual=opts.find(o=>ctaKey(o)===ctaKey(cur));if(igual)cur=igual;else if(cur===val&&propia)opts=[...opts,cur];
          sel.innerHTML=opts.map(o=>`<option ${o===cur?"selected":""}>${esc(o)}</option>`).join("")+optAdd();sel.dataset.lista="cuenta:"+cj2;sel.dataset.titulo="Cuentas de "+cj2};
        fill($("#m_cuenta"),L,mvT?m.cuentaDe:m.cuenta,cj,cj===m.caja);
        const pz=st.tipo==="pase"&&!CAJAS_GENERALES.includes(dst);
