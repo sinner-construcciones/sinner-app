@@ -56,7 +56,7 @@ function toast(t){const e=$("#toast");e.textContent=t;e.style.display="block";cl
 const esUsd=m=>m.moneda==="USD";
 /* cuentas dentro de la caja (Federico: Banco Nación): el total no cambia al moverla entre cuentas.
    Numa es caja general: efectivo y Mercado Pago juntos en un solo saldo (03/12). Lo ya cargado con "Mercado Pago" queda como dato. */
-const CAJAS_GENERALES=["Numa"];
+const CAJAS_GENERALES=["Numa","Federico"]; /* Federico igual que Numa desde 22/12 (Tami): solo pesos y dólares, sin cuentas */
 const cuentasDe=c=>CAJAS_GENERALES.includes(c)?[]:((S.cfg.cuentas||DEF_CFG.cuentas)[c]||[]);
 function efectoCuentas(m,c){const o={},v=+m.monto||0;const add=(k,x)=>{k=k||"Efectivo";o[k]=(o[k]||0)+x};
   if(m.tipo==="mover"){if(m.caja===c){add(m.cuentaDe,-v);add(m.cuentaA,v)}return o}
@@ -277,7 +277,7 @@ function vCaja(){
   <div class="chips" ${enc?'style="display:none"':""}>${["Todas",...CAJAS].map(c=>`<button class="chip" aria-pressed="${f.caja===c}" data-caja="${c}">${c}</button>`).join("")}</div>
   <div class="row between">
     <label class="f" style="flex:1;min-width:160px">Mes<select id="mesSel"><option value="todo" ${f.mes==="todo"?"selected":""}>Todos</option>${meses.map(m=>`<option value="${m}" ${f.mes===m?"selected":""}>${esc(mlabel(m))}</option>`).join("")}</select></label>
-    <div class="stat card" style="padding:8px 12px;${enc?"display:none":""}"><div class="lbl">Saldo ${f.caja==="Todas"?"total":esc(f.caja)}</div><div class="num ${sel<0?"neg":""}">${fmt(sel)}</div>${selU?`<div class="num ${selU<0?"neg":""}" style="font-size:18px">${fmtU(selU)}</div>`:""}${f.caja!=="Todas"&&cuentasDe(f.caja).length?`<div class="note" style="margin-top:4px">${Object.entries(saldosCuentas(f.caja)).map(([k,x])=>`${esc(k)}: <b>${fmt(x)}</b>`).join("<br>")}</div>`:""}</div>
+    <div class="stat card" style="padding:8px 12px;${enc?"display:none":""}"><div class="lbl">Saldo ${f.caja==="Todas"?"total":esc(f.caja)}</div>${CAJAS_GENERALES.includes(f.caja)?`<div class="note" style="margin:2px 0 0">En pesos</div><div class="num ${sel<0?"neg":""}">${fmt(sel)}</div><div class="note" style="margin:2px 0 0">En dólares</div><div class="num ${selU<0?"neg":""}" style="font-size:18px">${fmtU(selU||0)}</div>`:`<div class="num ${sel<0?"neg":""}">${fmt(sel)}</div>${selU?`<div class="num ${selU<0?"neg":""}" style="font-size:18px">${fmtU(selU)}</div>`:""}`}${f.caja!=="Todas"&&cuentasDe(f.caja).length?`<div class="note" style="margin-top:4px">${Object.entries(saldosCuentas(f.caja)).map(([k,x])=>`${esc(k)}: <b>${fmt(x)}</b>`).join("<br>")}</div>`:""}</div>
   </div>
   <div class="list">${html||`<div class="empty">${qw.length?"Nada coincide con la búsqueda. Probá con otra palabra o elegí “Todos” en Mes.":`No hay movimientos ${f.mes==="todo"?"":"en "+esc(mlabel(f.mes))}.`} ${qw.length?"":"Tocá “+ Movimiento” para cargar el primero."}</div>`}</div>
   <div class="fab">${enc?`<button class="btn" data-new="ing">+ Ingreso</button>`:""}<button class="btn pri" data-new="mov">${enc?"+ Gasto":"+ Movimiento"}</button></div>`;
@@ -1317,6 +1317,7 @@ function openMov(m,preset){
       else if(e&&m.pago==="tarjeta"){d.pago=null;d.tarjeta=null;d.cuotas=null;d.mesPrimerResumen=null}
       if(usdMode){d.moneda="USD";d.usd=ux;const r=ultimoCambio(d.caja,d.fecha);d.cotizacion=r?r.cot:num(S.cfg.cotizacion);d.cotRef=r?"ultimo cambio":"blue"}
       if(st.tipo==="cambio"){d.usd=ux;d.cotizacion=m2(monto/ux);if(num(S.cfg.cotizacion))d.cotizacionBlue=num(S.cfg.cotizacion);d.categoria="Cambio de dólares";d.obra="_empresa"}
+      if(e&&st.tipo!=="mover"){if(m.cuenta&&m.caja===d.caja)d.cuenta=m.cuenta;if(m.cuentaDest)d.cuentaDest=m.cuentaDest} /* cajas sin cuentas (Numa, Federico): se guarda lo que ya tenía */
       const conCtas=$("#wCuenta").style.display!=="none";
       if(st.tipo==="mover"){d.cuentaDe=$("#m_cuenta").value;d.cuentaA=$("#m_cuentaA").value;const ct=String($("#m_comi").value||"").trim();
         d.comision=/%$/.test(ct)?m2(monto*num(ct.replace("%",""))/100):num(ct);d.categoria="Movimiento entre cuentas";d.obra="_empresa"}
