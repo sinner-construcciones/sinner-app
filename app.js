@@ -152,7 +152,7 @@ function saldoObra(o,r){const ad=adicDe(o);if(!o.contratoUsd&&!ad.usd&&!ad.ars)r
 const aUsd=n=>{const b=num(S.cfg.cotizacion);return b?"≈ "+fmtU(Math.round(n/b)):""};
 
 /* ---------- navegación ---------- */
-const VERSION="21/12 16:55";
+const VERSION="22/12 12:58";
 const VIEWS=["tarjetas","usd","fede","portada","inicio","cierre","empresa","sueldos","legajo","clientes","cliente","proveedores","proveedor","contactos","archivos","caja","jornales","bitacora","obras","presupuestos","buscar","encargados","proyeccion","agenda","sec-inicio","sec-dinero","sec-obras","sec-personal","sec-empresa","sec-admin","ms","msd","general","pronto","stock","posibles","posible","fijos","planilla","seguridad"];
 const VIEWS_ENC=["portada","inicio","caja","cierre","jornales","bitacora","agenda","stock"];
 /* "bitacora" = tercerizado: solo carga la bitácora (con fotos) de sus obras y usa la agenda. Para el resto de la app cuenta como encargado */
@@ -1059,6 +1059,8 @@ const lx=(k,base)=>{const ex=((S.cfg.listasExtra||{})[k])||[];return [...base,..
 async function guardarCfg(campos){const {id:_i,_por:_p,...resto}=S.cfg;try{await db.doc("config/general").set({...resto,...campos});Object.assign(S.cfg,campos);return true}catch(e){toast(errMsg(e));return false}}
 async function agregarALista(k,nombre){
   if(k.startsWith("cat:"))return agregarCategoria(k.slice(4),nombre);
+  if(k.startsWith("cuenta:")){const c=k.slice(7),L=cuentasDe(c);if(norm(nombre)==="efectivo"||L.some(x=>norm(x)===norm(nombre)))return true;
+    return guardarCfg({cuentas:{...(S.cfg.cuentas||DEF_CFG.cuentas),[c]:[...L,nombre]}})}
   if(k==="tarjetas"||k==="duenosMaquinas"){const L=k==="tarjetas"?(S.cfg.tarjetas&&S.cfg.tarjetas.length?S.cfg.tarjetas:["Bancor Federico"]):duenosMS();
     return L.some(x=>norm(x)===norm(nombre))||guardarCfg({[k]:[...L,nombre]})}
   const ex={...(S.cfg.listasExtra||{})};if((ex[k]||[]).some(x=>norm(x)===norm(nombre)))return true;
@@ -1240,14 +1242,15 @@ function openMov(m,preset){
     const upd=()=>{pintarDest();sh.querySelectorAll("#segTipo button").forEach(b=>b.setAttribute("aria-pressed",b.dataset.t===st.tipo));
       const tc=st.tipo==="egreso"&&st.pago==="tarjeta"&&!isEnc();if(tc)st.mon="ARS";
       {const mvT=st.tipo==="mover",cj=$("#m_caja").value,dst=$("#m_dest").value,L=["Efectivo",...cuentasDe(cj)],LD=["Efectivo",...cuentasDe(dst)];
-       const fill=(sel,opts,val)=>{const cur=sel.value||val||"Efectivo";sel.innerHTML=opts.map(o=>`<option ${o===cur?"selected":""}>${esc(o)}</option>`).join("")};
-       fill($("#m_cuenta"),L,mvT?m.cuentaDe:m.cuenta);
-       const pz=st.tipo==="pase"&&cuentasDe(dst).length;
-       fill($("#m_cuentaA"),mvT?L:LD,mvT?(m.cuentaA||L[1]):m.cuentaDest);
+       const fill=(sel,opts,val,cj2,propia)=>{const v0=sel.value!==OPC_ADD&&sel.value,cur=v0||val||"Efectivo";if(!opts.includes(cur)&&cur===val&&propia)opts=[...opts,cur];
+         sel.innerHTML=opts.map(o=>`<option ${o===cur?"selected":""}>${esc(o)}</option>`).join("")+optAdd();sel.dataset.lista="cuenta:"+cj2;sel.dataset.titulo="Cuentas de "+cj2};
+       fill($("#m_cuenta"),L,mvT?m.cuentaDe:m.cuenta,cj,cj===m.caja);
+       const pz=st.tipo==="pase"&&!CAJAS_GENERALES.includes(dst);
+       fill($("#m_cuentaA"),mvT?L:LD,mvT?(m.cuentaA||L[1]):m.cuentaDest,mvT?cj:dst,mvT?cj===m.caja:dst===m.cajaDestino);
        const usdX=st.mon==="USD"&&!["cambio","mover"].includes(st.tipo);
-       $("#wCuenta").style.display=!isEnc()&&!tc&&!usdX&&(cuentasDe(cj).length||pz)?"grid":"none";
+       $("#wCuenta").style.display=!isEnc()&&!tc&&!usdX&&(!CAJAS_GENERALES.includes(cj)||pz)?"grid":"none";
        $("#lblCuenta").textContent=mvT?"De la cuenta":st.tipo==="ingreso"||st.tipo==="cambio"?"Entra a la cuenta":"Sale de la cuenta";
-       $("#m_cuenta").parentElement.style.display=cuentasDe(cj).length?"":"none";
+       $("#m_cuenta").parentElement.style.display=CAJAS_GENERALES.includes(cj)?"none":"";
        $("#wCuentaA").style.display=mvT||pz?"":"none";$("#lblCuentaA").textContent=mvT?"A la cuenta":"Entra a la cuenta de "+dst;
        $("#wComi").style.display=mvT?"":"none"}
       $("#segPago").style.display=st.tipo==="egreso"&&!isEnc()&&!legacyUsd?"":"none";
