@@ -119,12 +119,13 @@ Deno.serve(async (req) => {
     // a todos los que figuran como encargados de una obra (también si son administradores, como Lucas)
     const encs = (perfiles || []).filter((p) => (p.rol === "encargado" || p.rol === "admin" || p.rol === "bitacora") && usuarios.includes(p.id));
     if (encs.length) {
+      const hace70 = new Date(Date.now() - 70 * 864e5).toISOString().slice(0, 10); // un reporte cubre como mucho 62 días
       const [{ data: obras }, { data: bits }] = await Promise.all([
         db.from("obras").select("id,data"),
         // el día puede estar cargado solo o dentro de un reporte de varios días (fecha a hasta)
-        db.from("bitacora").select("data").lte("data->>fecha", hoy).or(`data->>fecha.eq.${hoy},data->>hasta.gte.${hoy}`),
+        db.from("bitacora").select("data").gte("data->>fecha", hace70).lte("data->>fecha", hoy),
       ]);
-      const cargadas = new Set((bits || []).map((b: any) => b.data && b.data.obra));
+      const cargadas = new Set((bits || []).filter((b: any) => b.data && (b.data.fecha === hoy || (b.data.hasta || "") >= hoy)).map((b: any) => b.data && b.data.obra));
       for (const u of encs) {
         const mias = (obras || []).filter((o: any) => {
           const d = o.data || {};
