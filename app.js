@@ -119,6 +119,27 @@ function manoObraDet(id){
   const real=out.filter(x=>x.tipo!=="estimado").reduce((a,x)=>a+x.monto,0),estim=out.filter(x=>x.tipo==="estimado").reduce((a,x)=>a+x.monto,0);
   return {total:real+estim,real,estim,semanas:out}}
 function costoManoObra(id){return manoObraDet(id).total}
+/* ---------- bitácora de varios días ----------
+   Un registro puede cubrir un período: fecha = desde, hasta = último día, dias = los días en que se trabajó.
+   Si un día del período tiene además su propio registro, vale el propio. Los domingos solo cuentan si están en dias. */
+const bitHasta=b=>b.hasta&&b.hasta>b.fecha?b.hasta:b.fecha;
+const bitVarios=b=>bitHasta(b)>b.fecha;
+const rangoDias=(d,h)=>{const L=[];for(let f=d;f<=h&&L.length<400;f=addDias(f,1))L.push(f);return L};
+/* estado de un registro en un día puntual: si / parcial / no, o "" si no lo cubre */
+function bitT(b,f){if(!bitVarios(b))return b.fecha===f?b.trabajo:"";
+  if(f<b.fecha||f>b.hasta)return "";
+  const on=b.dias?b.dias.includes(f):dt(f).getDay()!==0;
+  if(on&&b.trabajo!=="no")return b.trabajo;return dt(f).getDay()===0?"":"no"}
+const bitEn=(obra,f)=>S.bit.find(b=>b.obra===obra&&!bitVarios(b)&&b.fecha===f)||S.bit.find(b=>b.obra===obra&&bitVarios(b)&&bitT(b,f));
+/* {fecha:[{b,t}]} de una obra */
+function bitPorDia(obra){const L=S.bit.filter(b=>b.obra===obra&&b.fecha),M={};
+  L.filter(b=>!bitVarios(b)).forEach(b=>(M[b.fecha]=M[b.fecha]||[]).push({b,t:b.trabajo}));
+  const propios=new Set(Object.keys(M));
+  L.filter(bitVarios).forEach(b=>rangoDias(b.fecha,b.hasta).forEach(f=>{const t=!propios.has(f)&&bitT(b,f);if(t)(M[f]=M[f]||[]).push({b,t})}));
+  return M}
+const bitEst=L=>!L||!L.length?"sin":L.some(x=>x.t==="si")?"si":L.some(x=>x.t==="parcial")?"parcial":"no";
+const bitFechaTxt=b=>bitVarios(b)?`${fdate(b.fecha).slice(0,b.fecha.slice(0,4)===b.hasta.slice(0,4)?5:8)} al ${fdate(b.hasta)}`:fdate(b.fecha);
+const bitNoTrab=b=>bitVarios(b)&&b.trabajo!=="no"?rangoDias(b.fecha,b.hasta).filter(f=>bitT(b,f)==="no"):[];
 function resObra(id){
   const m=S.movs.filter(x=>x.obra===id&&x.tipo!=="pase");
   const cobros=m.filter(x=>x.tipo==="ingreso").reduce((a,x)=>a+valorPesos(x),0);
@@ -128,9 +149,9 @@ function resObra(id){
   const cantJ=j.reduce((a,x)=>a+(+x.cantidad||0),0);
   const costoJ=costoManoObra(id);
   const jg=j.filter(x=>x.garantia),cantG=jg.reduce((a,x)=>a+(+x.cantidad||0),0),costoG=Math.min(costoJ,jg.reduce((a,x)=>a+(+x.cantidad||0)*(+x.costoUnit||S.cfg.costoJornal),0));
-  const b=S.bit.filter(x=>x.obra===id);
+  const bt=Object.values(bitPorDia(id)).flatMap(L=>L.some(x=>bitVarios(x.b))?[bitEst(L)]:L.map(x=>x.t));
   return {cobros,cobrosU,gastos,cantJ,costoJ,cantG,costoG,res:cobros-gastos-costoJ,
-    trab:b.filter(x=>x.trabajo==="si").length,parc:b.filter(x=>x.trabajo==="parcial").length,perd:b.filter(x=>x.trabajo==="no").length}
+    trab:bt.filter(t=>t==="si").length,parc:bt.filter(t=>t==="parcial").length,perd:bt.filter(t=>t==="no").length}
 }
 
 /* dólares de un cobro: los que entraron en dólares o lo que el cliente nos reconoce (usdRef) */
@@ -208,7 +229,7 @@ function vInicio(){
   const jm=S.jorn.filter(j=>(j.fecha||"").startsWith(mes));
   const jc=jm.reduce((a,j)=>a+(+j.cantidad||0),0);
   const act=sortObras(obrasActivas()).filter(o=>o.estado==="En curso");
-  const falt=act.filter(o=>!S.bit.some(b=>b.obra===o.id&&b.fecha===hoyS));
+  const falt=act.filter(o=>!bitEn(o.id,hoyS));
   return importBanner()+`
   <div class="row between"><h2>Hola, ${esc(S.perfil?.nombre||"")}</h2><span class="note">${esc(dlabel(hoyS))}</span></div>
   <section class="card"><div class="row between" style="margin-bottom:10px"><h3>Saldo de cajas</h3><button class="btn sm" data-go="caja">Ver caja</button></div>
@@ -223,9 +244,9 @@ function vInicio(){
       <div class="stat"><div class="lbl">Costo jornales</div><div class="num">${fmt(jm.reduce((a,j)=>a+(+j.cantidad||0)*(+j.costoUnit||S.cfg.costoJornal),0))}</div></div>
     </div></section>
   <section class="card"><div class="row between" style="margin-bottom:10px"><h3>Bitácora de hoy</h3>${falt.length?`<span class="pill p-warn">Faltan ${falt.length}</span>`:act.length?`<span class="pill p-good">Al día</span>`:""}</div>
-    ${act.length?`<div class="list">${act.map(o=>{const b=S.bit.find(x=>x.obra===o.id&&x.fecha===hoyS);
+    ${act.length?`<div class="list">${act.map(o=>{const b=bitEn(o.id,hoyS);
       return `<button class="item" data-bit-new="${esc(o.id)}"><span class="t">${esc(o.nombre)}</span><span class="s">${esc(o.encargado||"Sin encargado")}</span>
-      <span class="m">${b?pillTrab(b.trabajo):`<span class="pill p-warn">Falta cargar</span>`}</span></button>`}).join("")}</div>`
+      <span class="m">${b?pillTrab(bitT(b,hoyS)):`<span class="pill p-warn">Falta cargar</span>`}</span></button>`}).join("")}</div>`
       :`<div class="empty">No hay obras en curso. Cargalas en Obras.</div>`}
   </section>
   <section class="card"><div class="row between" style="margin-bottom:10px"><h3>Resultado por obra</h3><button class="btn sm" data-go="obras">Ver obras</button></div>
@@ -305,19 +326,20 @@ function vJornales(){
 
 const DIAS_L=["Domingo","Lunes","Martes","Miércoles","Jueves","Viernes","Sábado"];
 const bitDiaCol=(f,rojo)=>`<span class="bdia"${rojo?' style="color:var(--bad)"':""}><b>${DIAS_L[dt(f).getDay()]}</b><span>${esc(fdate(f))}</span></span>`;
+const bitPerCol=b=>`<span class="bdia"><b>${rangoDias(b.fecha,b.hasta).length>7?"Varios días":DIAS_L[dt(b.fecha).getDay()].slice(0,3)+" a "+DIAS_L[dt(b.hasta).getDay()].slice(0,3).toLowerCase()}</b><span>${esc(fdate(b.fecha))}<br>al ${esc(fdate(b.hasta))}</span></span>`;
 function encDeObra(id){const o=S.obras.find(x=>x.id===id);if(!o)return "";
   const n=(o.encargados||[]).map(u=>((S.perfiles||[]).find(p=>p.id===u)||{}).nombre).filter(Boolean);return n.length?n.join(", "):(o.encargado||"")}
 function bitFilaSin(d){const en=isEnc()?"":encDeObra(d.obra);
   return `<button class="item bsinRow" data-bsin="${esc(d.obra)}|${esc(d.fecha)}">${bitDiaCol(d.fecha,true)}<span style="flex:1;min-width:0"><span class="t">${esc(obraNombre(d.obra))}</span><br><span class="s" style="color:var(--bad)">Sin registrar${en?" · encargado "+esc(en):""}</span></span><span class="pill p-mut">Cargar</span></button>`}
 function bitFila(b){const nf=b.fotos&&b.fotos.length?` · 📷 ${b.fotos.length}`:"";
-  return `<div class="item bRow">${bitDiaCol(b.fecha)}<button type="button" class="bTxt" data-edit-bit="${esc(b.id)}"><span class="t">${esc(obraNombre(b.obra))}</span><br><span class="s">${b.trabajo!=="si"&&b.motivo?esc(b.motivo)+(b.detalle?" — ":""):""}${esc(b.detalle||"")}${b.jornales?` · ${esc(b.jornales)} en obra`:""}${nf}</span></button><span class="bAcc">${pillTrab(b.trabajo)}${isEnc()?`<span class="row" style="gap:4px;flex-wrap:nowrap"><button class="btn sm" data-edit-bit="${esc(b.id)}">✏️ Editar</button><button class="btn sm danger" data-bitdel="${esc(b.id)}">🗑️ Borrar</button></span>`:""}</span></div>`}
+  return `<div class="item bRow">${bitVarios(b)?bitPerCol(b):bitDiaCol(b.fecha)}<button type="button" class="bTxt" data-edit-bit="${esc(b.id)}"><span class="t">${esc(obraNombre(b.obra))}</span><br><span class="s">${b.trabajo!=="si"&&b.motivo?esc(b.motivo)+(b.detalle?" — ":""):""}${esc(b.detalle||"")}${b.jornales?` · ${esc(b.jornales)} en obra`:""}${nf}${bitNoTrab(b).length?`<br>Sin trabajar: ${bitNoTrab(b).map(f=>esc(fdia(f))).join(", ")}`:""}</span></button><span class="bAcc">${pillTrab(b.trabajo)}${isEnc()?`<span class="row" style="gap:4px;flex-wrap:nowrap"><button class="btn sm" data-edit-bit="${esc(b.id)}">✏️ Editar</button><button class="btn sm danger" data-bitdel="${esc(b.id)}">🗑️ Borrar</button></span>`:""}</span></div>`}
 function bitDias(obras,desde,hasta){
   /* días lun–sáb (domingo solo si hay registro) por obra, con su estado */
   const out=[];const t=hoy();if(hasta>t)hasta=t;
   for(const o of obras){let d0=desde;const f=fechasObra(o);if(!f.ini)continue;if(f.ini>d0)d0=f.ini;let d1=hasta;if(f.fin&&f.fin<d1)d1=f.fin;
-    const reg={};S.bit.filter(b=>b.obra===o.id&&b.fecha>=d0&&b.fecha<=d1).forEach(b=>{(reg[b.fecha]=reg[b.fecha]||[]).push(b)});
+    const reg=bitPorDia(o.id);
     for(let x=new Date(d0+"T12:00");x.toISOString().slice(0,10)<=d1;x.setDate(x.getDate()+1)){const f2=x.toISOString().slice(0,10),L=reg[f2]||[];if(x.getDay()===0&&!L.length)continue;
-      const est=L.length?(L.some(b=>b.trabajo==="si")?"si":L.some(b=>b.trabajo==="parcial")?"parcial":"no"):"sin";out.push({obra:o.id,fecha:f2,est,regs:L})}}
+      out.push({obra:o.id,fecha:f2,est:bitEst(L)})}}
   return out}
 function vBitacora(){
   const ob=S.filt.bobra||"todas",mes=S.filt.bmes||hoy().slice(0,7),tip=S.filt.btipo||"";
@@ -327,14 +349,14 @@ function vBitacora(){
   const D=mes==="todo"?[]:bitDias(obras,mes+"-01",mes+"-"+String(fin).padStart(2,"0"));
   const c={si:0,parcial:0,no:0,sin:0};D.forEach(d=>c[d.est]++);
   const pct=D.length?Math.round((c.si+c.parcial*0.5)/D.length*100):null;
-  let L=[...S.bit].sort((a,b)=>b.fecha.localeCompare(a.fecha));
+  let L=[...S.bit].sort((a,b)=>bitHasta(b).localeCompare(bitHasta(a)));
   if(ob!=="todas")L=L.filter(b=>b.obra===ob);
-  if(mes!=="todo")L=L.filter(b=>(b.fecha||"").startsWith(mes));
-  if(tip&&tip!=="sin")L=L.filter(b=>b.trabajo===tip);
-  const meses=[...new Set([hoy().slice(0,7),...S.bit.map(b=>(b.fecha||"").slice(0,7)).filter(Boolean)])].sort().reverse();
+  if(mes!=="todo")L=L.filter(b=>(b.fecha||"").slice(0,7)<=mes&&(bitHasta(b)||"").slice(0,7)>=mes);
+  if(tip&&tip!=="sin")L=L.filter(b=>b.trabajo===tip||(tip==="no"&&bitNoTrab(b).some(f=>f.startsWith(mes))));
+  const meses=[...new Set([hoy().slice(0,7),...S.bit.flatMap(b=>[b.fecha,bitHasta(b)]).map(f=>(f||"").slice(0,7)).filter(Boolean)])].sort().reverse();
   const stat=(k,l,cls)=>`<button class="card stat" data-btipo="${k}" style="cursor:pointer;text-align:left;${tip===k?"outline:2px solid var(--acc);":""}"><div class="lbl">${l}</div><div class="num ${cls}">${c[k]}</div></button>`;
   const faltan=D.filter(d=>d.est==="sin"&&d.fecha<hoy()).sort((a,b)=>b.fecha.localeCompare(a.fecha)),obrasVis=new Set(D.map(d=>d.obra)).size;
-  const filas=[...L.slice(0,300).map(b=>({f:b.fecha,h:bitFila(b)})),...(tip===""&&mes!=="todo"?faltan.map(d=>({f:d.fecha,h:bitFilaSin(d)})):[])].sort((a,b)=>b.f.localeCompare(a.f)||(a.h.includes("bsinRow")?1:-1));
+  const filas=[...L.slice(0,300).map(b=>({f:bitHasta(b),h:bitFila(b)})),...(tip===""&&mes!=="todo"?faltan.map(d=>({f:d.fecha,h:bitFilaSin(d)})):[])].sort((a,b)=>b.f.localeCompare(a.f)||(a.h.includes("bsinRow")?1:-1));
   return `<div class="row between"><h2>Bitácora de obra</h2>${isEnc()?"":`<button class="btn sm" id="bit_print">🖨️ Imprimir resumen</button>`}</div>
   <div class="chips"><button class="chip" aria-pressed="${ob==="todas"}" data-bobra="todas">Todas</button>${sortObras(S.obras).filter(o=>!o.id.startsWith("_")&&o.estado!=="Terminada").map(o=>`<button class="chip" aria-pressed="${ob===o.id}" data-bobra="${esc(o.id)}">${esc(o.nombre)}</button>`).join("")}</div>
   ${!isEnc()&&termB.length?`<button class="btn sm" aria-pressed="${verTerm}" data-bterm style="align-self:flex-start">🗂️ ${verTerm?"Ocultar":"Ver"} obras terminadas (${termB.length})</button>`:""}
@@ -348,14 +370,14 @@ function vBitacora(){
     ${tip?`<button class="btn sm" data-btipo="">Ver todos los días ✕</button>`:`<div class="note" style="margin:0">Tocá un número para ver esos días.</div>`}
     </section>`:""}
   ${isEnc()&&soportaPush()&&S.avisos&&S.avisos!=="on"?`<div class="note row" style="gap:8px;align-items:center;margin:0">🔔 Activá los avisos y la app te recuerda a las 20:00 si te falta cargar el día. <button class="btn sm" data-go="agenda">Activar en Agenda</button></div>`:""}
-  ${faltan.length?(isEnc()?`<div class="banner">📒 Te falta${faltan.length===1?"":"n"} cargar ${faltan.length} día${faltan.length===1?"":"s"}: ${faltan.slice(0,8).map(d=>esc(fdia(d.fecha))+(obrasVis>1?" ("+esc(obraNombre(d.obra))+")":"")).join(", ")}${faltan.length>8?" y "+(faltan.length-8)+" más":""}. Tocá cada día en rojo para cargarlo.</div>`
+  ${faltan.length?(isEnc()?`<div class="banner">📒 Te falta${faltan.length===1?"":"n"} cargar ${faltan.length} día${faltan.length===1?"":"s"}: ${faltan.slice(0,8).map(d=>esc(fdia(d.fecha))+(obrasVis>1?" ("+esc(obraNombre(d.obra))+")":"")).join(", ")}${faltan.length>8?" y "+(faltan.length-8)+" más":""}. Tocá cada día en rojo para cargarlo, o cargá todos juntos con “Varios días”.</div>`
     :`<div class="card row between" style="gap:8px;border-color:var(--bad);background:var(--bad-soft)"><b style="color:var(--bad)">${faltan.length} día${faltan.length===1?"":"s"} sin registrar ${mes===hoy().slice(0,7)?"este mes":"en "+esc(mlabel(mes))}</b><button class="btn sm pri" id="bit_rec">📲 Avisar a encargados</button></div>`):""}
   ${tip==="sin"?`<div class="list">${D.filter(d=>d.est==="sin").sort((a,b)=>b.fecha.localeCompare(a.fecha)).map(bitFilaSin).join("")||`<div class="empty">No hay días sin registro. ¡Bien!</div>`}</div>`
   :`<div class="list">${filas.map(x=>x.h).join("")||`<div class="empty">No hay registros${tip?" de ese tipo":""} en este período.</div>`}</div>`}
-  <div class="fab"><button class="btn pri" data-new="bit">+ Registro del día</button></div>`;
+  <div class="fab"><button class="btn pri" data-new="bit">+ Registro</button></div>`;
 }
 
-function fechasObra(o){const fs=[...S.movs.filter(m=>m.obra===o.id),...S.jorn.filter(j=>j.obra===o.id),...S.bit.filter(b=>b.obra===o.id)].map(x=>x.fecha).filter(Boolean).sort();
+function fechasObra(o){const fs=[...S.movs.filter(m=>m.obra===o.id),...S.jorn.filter(j=>j.obra===o.id),...S.bit.filter(b=>b.obra===o.id).flatMap(b=>[b,{fecha:bitHasta(b)}])].map(x=>x.fecha).filter(Boolean).sort();
   return {ini:o.fechaInicio||fs[0]||"",fin:o.fechaFin||(o.estado==="Terminada"?fs[fs.length-1]||"":"")}}
 function vHistorico(){
   const L=S.obras.filter(o=>o.estado==="Terminada").map(o=>({o,r:resObra(o.id),f:fechasObra(o)})).sort((a,b)=>(b.f.fin||"").localeCompare(a.f.fin||""));
@@ -829,7 +851,7 @@ function openPago(){
 function vPortada(){
   const enc=isEnc(),hoyS=hoy(),logo=($(".logo")||{}).src||"";
   const act=obrasActivas().filter(o=>o.estado==="En curso");
-  const falt=act.filter(o=>!S.bit.some(b=>b.obra===o.id&&b.fecha===hoyS)).length;
+  const falt=act.filter(o=>!bitEn(o.id,hoyS)).length;
   const hora=new Date().getHours(),saludo=hora<13?"Buen día":hora<20?"Buenas tardes":"Buenas noches";
   const nombre=(S.perfil&&S.perfil.nombre)||(typeof SUPABASE_URL==="undefined"?"Tami":"");
   const mesS=hoyS.slice(0,7),jm=S.jorn.filter(j=>(j.fecha||"").startsWith(mesS)).reduce((a,j)=>a+(+j.cantidad||0),0);
@@ -892,8 +914,8 @@ function buscarRes(){
   if(q.que==="todo"||q.que==="movs")for(const m of S.movs){if(!inR(m.fecha))continue;
     if(ok([m.detalle,m.categoria,m.caja,m.cajaDestino,m.tipo==="pase"?"pase transferencia":m.tipo==="ingreso"?"entrada ingreso cobro":"salida gasto egreso",m.tipo!=="pase"?obraNombre(m.obra):"",Math.round(+m.monto||0),fmt(m.monto)]))out.push({k:"mov",f:m.fecha,x:m})}
   if(q.que==="todo"||q.que==="jorn")for(const j of S.jorn){if(!inR(j.fecha))continue;if(ok([jorObra(j),j.nota,"jornal jornales"+(j.garantia?" garantia garantía":""),j.cantidad]))out.push({k:"jor",f:j.fecha,x:j})}
-  if(q.que==="todo"||q.que==="bit")for(const b of S.bit){if(!inR(b.fecha))continue;
-    if(ok([obraNombre(b.obra),b.motivo,b.detalle,"bitacora",b.trabajo==="si"?"se trabajo":b.trabajo==="no"?"no se trabajo":"parcial"]))out.push({k:"bit",f:b.fecha,x:b})}
+  if(q.que==="todo"||q.que==="bit")for(const b of S.bit){if((q.desde&&bitHasta(b)<q.desde)||(q.hasta&&b.fecha>q.hasta))continue;
+    if(ok([obraNombre(b.obra),b.motivo,b.detalle,"bitacora",b.trabajo==="si"?"se trabajo":b.trabajo==="no"?"no se trabajo":"parcial"]))out.push({k:"bit",f:bitHasta(b),x:b})}
   if((q.que==="todo"||q.que==="pres")&&!enc)for(const p of S.pres){if(!inR(p.fecha))continue;
     if(ok(["presupuesto",p.numero,p.cliente,p.obra,p.estado,(p.items||[]).map(i=>i.d).join(" ")]))out.push({k:"pres",f:p.fecha,x:p})}
   if(q.que==="todo"&&!enc)for(const i of S.inv){if((q.desde||q.hasta)&&!inR(i.fechaCompra))continue;
@@ -907,7 +929,7 @@ function buscarRes(){
   for(const r of lim){if(r.f!==last){html+=`<div class="day">${r.f?esc(dlabel(r.f)):"Sin fecha"}</div>`;last=r.f}const x=r.x;
     if(r.k==="mov"){const pase=x.tipo==="pase";html+=`<button class="item" data-edit-mov="${esc(x.id)}"><span class="t">${pase?`Pase ${esc(x.caja)} → ${esc(x.cajaDestino)}`:esc(x.detalle||x.categoria||"Movimiento")}</span><span class="s">Caja ${esc(x.caja)}${pase?"":" · "+esc(obraNombre(x.obra))+(x.categoria?" · "+esc(x.categoria):"")}</span><span class="m" style="color:${x.tipo==="ingreso"?"var(--good)":"var(--ink)"}">${pase?"":x.tipo==="ingreso"?"+ ":"− "}${fmt(x.monto)}</span></button>`}
     else if(r.k==="jor")html+=`<button class="item" data-edit-jor="${esc(x.id)}"><span class="t">${x.garantia?"🛡️ Garantía":"Jornales"} · ${esc(jorObra(x))}</span><span class="s">${esc(x.nota||"")}</span><span class="m">${+x.cantidad} jornal${+x.cantidad===1?"":"es"}</span></button>`;
-    else if(r.k==="bit")html+=`<button class="item" data-edit-bit="${esc(x.id)}"><span class="t">Bitácora · ${esc(obraNombre(x.obra))}</span><span class="s">${x.motivo&&x.trabajo!=="si"?esc(x.motivo)+(x.detalle?" — ":""):""}${esc(x.detalle||"")}</span><span class="m">${pillTrab(x.trabajo)}</span></button>`;
+    else if(r.k==="bit")html+=`<button class="item" data-edit-bit="${esc(x.id)}"><span class="t">Bitácora · ${esc(obraNombre(x.obra))}${bitVarios(x)?" · "+esc(bitFechaTxt(x)):""}</span><span class="s">${x.motivo&&x.trabajo!=="si"?esc(x.motivo)+(x.detalle?" — ":""):""}${esc(x.detalle||"")}</span><span class="m">${pillTrab(x.trabajo)}</span></button>`;
     else if(r.k==="inv")html+=`<button class="item" data-edit-inv="${esc(x.id)}"><span class="t">Herramienta · ${esc(x.nombre)}</span><span class="s">${esc(ubicNombre(x.ubic))}${x.responsable?" · "+esc(x.responsable):""}</span><span class="m"><span class="pill p-mut">${esc(x.estado||"Bueno")}</span></span></button>`;
     else html+=`<button class="item" data-edit-pres="${esc(x.id)}"><span class="t">Presupuesto N° ${esc(x.numero)} · ${esc(x.cliente||"Sin cliente")}</span><span class="s">${esc(x.obra||"")} ${presPill(x.estado)}</span><span class="m">${fmt(presTot(x).total)}</span></button>`;
   }
@@ -953,7 +975,7 @@ function bindView(v){
   const bk=V.querySelector("[data-secback]");if(bk)bk.onclick=()=>location.hash="sec-"+bk.dataset.secback;
   const cq=V.querySelector("#cajaQ");if(cq){cq.oninput=()=>{S.filt.cq=cq.value;const pos=cq.selectionStart;render();const n=$("#cajaQ");if(n){n.focus();try{n.setSelectionRange(pos,pos)}catch(e){}}}}
   V.querySelectorAll("[data-go]").forEach(b=>b.onclick=()=>location.hash=b.dataset.go);
-  V.querySelectorAll("[data-new]").forEach(b=>b.onclick=()=>({mov:()=>openMov(),ing:()=>openMov(null,{tipo:"ingreso",categoria:"Pago recibido"}),jor:()=>openJor(),jorgar:()=>openJor(null,{garantia:true}),bit:()=>openBit(),obra:()=>openObra(),pres:()=>openPres()}[b.dataset.new])());
+  V.querySelectorAll("[data-new]").forEach(b=>b.onclick=()=>({mov:()=>openMov(),ing:()=>openMov(null,{tipo:"ingreso",categoria:"Pago recibido"}),jor:()=>openJor(),jorgar:()=>openJor(null,{garantia:true}),bit:()=>openBit(cur()==="bitacora"&&S.obras.some(o=>o.id===S.filt.bobra)?{obra:S.filt.bobra}:undefined),obra:()=>openObra(),pres:()=>openPres()}[b.dataset.new])());
   V.querySelectorAll("[data-edit-pres]").forEach(b=>b.onclick=()=>openPres(S.pres.find(x=>x.id===b.dataset.editPres)));
   const ib=$("#impBtn");if(ib)ib.onclick=runImport;
   V.querySelectorAll("[data-emp]").forEach(b=>b.onclick=()=>{S.filt.emp=b.dataset.emp;render()});
@@ -985,7 +1007,7 @@ function bindView(v){
   const ep=V.querySelector("#enc_pdf");if(ep)ep.onclick=()=>subirPlanillaPDF(true);
   const eg=V.querySelector("#enc_gasto");if(eg)eg.onclick=()=>openMov(null,{pagoDe:true});
   V.querySelectorAll("[data-edit-bit]").forEach(b=>b.onclick=()=>openBit(S.bit.find(x=>x.id===b.dataset.editBit)));
-  V.querySelectorAll("[data-bit-new]").forEach(b=>b.onclick=()=>{const ex=S.bit.find(x=>x.obra===b.dataset.bitNew&&x.fecha===hoy());openBit(ex||{obra:b.dataset.bitNew})});
+  V.querySelectorAll("[data-bit-new]").forEach(b=>b.onclick=()=>{const ex=bitEn(b.dataset.bitNew,hoy());openBit(ex||{obra:b.dataset.bitNew})});
   V.querySelectorAll("[data-edit-obra]").forEach(b=>b.onclick=()=>{S.legObra=b.dataset.editObra;location.hash="legajo"});
   const oq=V.querySelector("#obraQ");if(oq){const ir=()=>{const t=nrmTxt(oq.value);if(!t)return;const o=S.obras.find(x=>nrmTxt(x.nombre)===t)||(S.obras.filter(x=>nrmTxt(x.nombre).includes(t)).length===1?S.obras.find(x=>nrmTxt(x.nombre).includes(t)):null);if(o){S.legObra=o.id;location.hash="legajo"}};
     oq.onchange=ir;oq.onkeydown=e=>{if(e.key==="Enter")ir()}}
@@ -1393,12 +1415,17 @@ function openJor(j,pre={}){
 /* bitácora */
 function openBit(b){
   const e=!!(b&&b.id); b=b||{}; b={fecha:hoy(),trabajo:"si",obra:obrasActivas()[0]?.id||"",...b};
-  const st={t:b.trabajo};
-  openSheet(`<form id="fb" style="display:flex;flex-direction:column;gap:12px">${sheetHead(e?"Editar registro":"Registro del día")}
-    <div class="two"><label class="f">Fecha<input type="date" id="b_fecha" value="${esc(b.fecha)}" required></label>
-    <label class="f">Obra<select id="b_obra">${obraOpts(b.obra,false)}</select></label></div>
+  const st={t:b.trabajo,v:bitVarios(b),dia:{}};
+  if(st.v&&b.dias)rangoDias(b.fecha,b.hasta).forEach(f=>st.dia[f]=b.dias.includes(f));
+  openSheet(`<form id="fb" style="display:flex;flex-direction:column;gap:12px">${sheetHead(e?"Editar registro":"Registro de obra")}
+    <div class="seg" id="segV">${[["","Un día"],["1","Varios días"]].map(([v,l])=>`<button type="button" data-v="${v}" aria-pressed="${st.v===!!v}">${l}</button>`).join("")}</div>
+    <div class="two"><label class="f"><span id="b_flbl">Fecha</span><input type="date" id="b_fecha" value="${esc(b.fecha)}" required></label>
+    <label class="f" id="wHasta">Hasta<input type="date" id="b_hasta" value="${esc(bitHasta(b))}"></label></div>
+    <label class="f">Obra<select id="b_obra">${obraOpts(b.obra,false)}</select></label>
     <div class="f" style="display:flex;flex-direction:column;gap:4px;font-size:13px;font-weight:600;color:var(--muted)">¿Se trabajó?
       <div class="seg" id="segT">${[["si","Sí"],["parcial","Parcial"],["no","No"]].map(([v,l])=>`<button type="button" data-t="${v}" aria-pressed="${st.t===v}">${l}</button>`).join("")}</div></div>
+    <div class="f" id="wDias" style="display:flex;flex-direction:column;gap:6px;font-size:13px;font-weight:600;color:var(--muted)">Días trabajados
+      <div id="b_dias" class="chips" style="flex-wrap:wrap"></div><span class="note" style="font-weight:400;margin:0">Si algún día no se trabajó, tocalo para sacarlo.</span></div>
     <label class="f" id="wMot">Motivo<select id="b_mot" data-lista="motivos">${[...new Set([...lx("motivos",MOTIVOS),...(b.motivo?[b.motivo]:[])])].map(x=>`<option ${b.motivo===x?"selected":""}>${esc(x)}</option>`).join("")}${optAdd()}</select></label>
     <label class="f">Personas en obra<input id="b_jor" inputmode="numeric" value="${esc(b.jornales||"")}" placeholder="Opcional"></label>
     <label class="f"><span class="row between">Qué se hizo / observaciones ${dict?`<button type="button" class="mic" id="micBtn">Dictar</button>`:""}</span>
@@ -1406,7 +1433,7 @@ function openBit(b){
     <div class="f" style="display:flex;flex-direction:column;gap:6px;font-size:13px;font-weight:600;color:var(--muted)">Fotos del avance
       <div id="b_fotos" style="display:flex;flex-wrap:wrap;gap:6px"></div>
       <label class="btn sm" style="cursor:pointer;align-self:flex-start">📷 Agregar fotos<input type="file" id="b_fin" accept="image/*" multiple style="display:none"></label></div>
-    ${!e&&b.obra&&S.bit.some(x=>x.obra===b.obra&&x.fecha===b.fecha)?`<div class="banner">Ya hay un registro de esta obra para ese día.</div>`:""}
+    <div class="banner" id="b_ya" style="display:none"></div>
     ${footBtns(e)}</form>`,sh=>{
     wireCommon(sh,"bitacora",b.id);
     const ft={guardadas:[...(b.fotos||[])],nuevas:[],quitar:[]};
@@ -1419,7 +1446,31 @@ function openBit(b){
       box.querySelectorAll("[data-ver]").forEach(x=>x.onclick=()=>{if(x.dataset.ver)window.open(x.dataset.ver,"_blank")})};
     pintar();
     $("#b_fin").onchange=async ev=>{const fs=[...ev.target.files];ev.target.value="";for(const f of fs){try{const bl=await achicarFoto(f);ft.nuevas.push({blob:bl,url:URL.createObjectURL(bl)})}catch(_){toast("Una foto no se pudo leer")}}pintar()};
-    const upd=()=>{sh.querySelectorAll("#segT button").forEach(x=>x.setAttribute("aria-pressed",x.dataset.t===st.t));$("#wMot").style.display=st.t==="si"?"none":""};
+    const diaOn=f=>st.dia[f]??dt(f).getDay()!==0;
+    const upd=()=>{sh.querySelectorAll("#segT button").forEach(x=>x.setAttribute("aria-pressed",x.dataset.t===st.t));$("#wMot").style.display=st.t==="si"?"none":"";
+      const d=$("#b_fecha").value,h=$("#b_hasta").value,R=st.v&&d&&h&&h>=d?rangoDias(d,h):[];
+      sh.querySelectorAll("#segV button").forEach(x=>x.setAttribute("aria-pressed",!!x.dataset.v===st.v));
+      $("#b_flbl").textContent=st.v?"Desde":"Fecha";$("#wHasta").style.display=st.v?"":"none";
+      $("#wDias").style.display=R.length>1&&R.length<=62&&st.t!=="no"?"":"none";
+      $("#b_dias").innerHTML=R.length<=62?R.map(f=>`<button type="button" class="chip" data-dia="${f}" aria-pressed="${diaOn(f)}">${esc(fdia(f))}</button>`).join(""):"";
+      const o=$("#b_obra").value,otros=S.bit.filter(x=>x.obra===o&&x.id!==b.id),ya=$("#b_ya");let t="";
+      if(st.v){const P=R.filter(f=>otros.some(x=>!bitVarios(x)&&x.fecha===f)),V=otros.filter(x=>bitVarios(x)&&R.length&&x.fecha<=h&&x.hasta>=d);
+        if(P.length)t=`Ya ti${P.length===1?"ene":"enen"} su propio registro: ${P.map(fdia).join(", ")}. Queda${P.length===1?"":"n"} como está${P.length===1?"":"n"} y el reporte completa los demás días.`;
+        if(V.length)t+=`${t?" ":""}Ya hay un reporte del ${V.map(bitFechaTxt).join(" y del ")} que se superpone.`}
+      else if(!e&&d){const x=otros.find(x=>bitT(x,d));if(x)t=bitVarios(x)?`Ese día ya está incluido en el reporte del ${bitFechaTxt(x)}. Si lo cargás, para ese día vale este registro.`:"Ya hay un registro de esta obra para ese día."}
+      ya.textContent=t;ya.style.display=t?"":"none"};
+    $("#b_dias").onclick=ev=>{const x=ev.target.closest("[data-dia]");if(x){st.dia[x.dataset.dia]=!diaOn(x.dataset.dia);upd()}};
+    ["#b_fecha","#b_hasta","#b_obra"].forEach(q=>$(q).addEventListener("change",upd));
+    /* al pasar a "Varios días" se proponen los días seguidos sin registro alrededor de la fecha (hasta una semana para cada lado) */
+    sh.querySelectorAll("#segV button").forEach(x=>x.onclick=()=>{const v=!!x.dataset.v;if(v===st.v)return;st.v=v;
+      const f=$("#b_fecha").value||hoy(),o=$("#b_obra").value,libre=g=>!S.bit.some(y=>y.id!==b.id&&y.obra===o&&bitT(y,g));
+      if(v&&$("#b_hasta").value<=f){let d=f,h=f;
+        for(let i=0;i<6&&libre(addDias(d,-1));i++)d=addDias(d,-1);
+        for(let i=0;i<6&&h<hoy()&&libre(addDias(h,1));i++)h=addDias(h,1);
+        while(d<f&&dt(d).getDay()===0)d=addDias(d,1);
+        $("#b_fecha").value=d;$("#b_hasta").value=h}
+      else if(!v&&!e){$("#b_fecha").value=$("#b_hasta").value||f;$("#b_hasta").value=$("#b_fecha").value}
+      upd()});
     sh.querySelectorAll("#segT button").forEach(x=>x.onclick=()=>{st.t=x.dataset.t;upd()});upd();
     const mic=$("#micBtn");
     if(mic){const ta=$("#b_det");let base="";
@@ -1430,7 +1481,12 @@ function openBit(b){
         dict.start().catch(err=>{if(err&&err.code==="not_granted"){mic.remove()}toast("No se pudo usar el micrófono")})};
     }
     $("#fb").onsubmit=async ev=>{ev.preventDefault();if(!$("#b_obra").value)return toast("Primero cargá una obra");
-      const d={fecha:$("#b_fecha").value,obra:$("#b_obra").value,trabajo:st.t,motivo:st.t==="si"?"":$("#b_mot").value,jornales:num($("#b_jor").value)||"",detalle:$("#b_det").value.trim(),creado:b.creado};
+      const fd=$("#b_fecha").value,fh=$("#b_hasta").value,per=st.v&&fh!==fd;let dias=null;
+      if(st.v){if(!fh||fh<fd)return toast("Revisá las fechas: “Hasta” tiene que ser posterior a “Desde”");
+        if(fh>hoy())return toast("“Hasta” no puede ser un día que todavía no llegó");
+        if(rangoDias(fd,fh).length>62)return toast("El reporte puede cubrir hasta dos meses");
+        if(per&&st.t!=="no"){dias=rangoDias(fd,fh).filter(diaOn);if(!dias.length)return toast("Marcá al menos un día trabajado, o poné que no se trabajó")}}
+      const d={fecha:fd,...(per?{hasta:fh}:{}),...(dias?{dias}:{}),obra:$("#b_obra").value,trabajo:st.t,motivo:st.t==="si"?"":$("#b_mot").value,jornales:num($("#b_jor").value)||"",detalle:$("#b_det").value.trim(),creado:b.creado};
       const btn=ev.submitter||$("#fb button[type=submit]");if(btn)btn.disabled=true;
       let fotos=[...ft.guardadas],mal=0;
       if(ft.nuevas.length)busy(`Subiendo foto 1 de ${ft.nuevas.length}…`);
@@ -1674,7 +1730,7 @@ async function runPack(){if(!soloTami())return;
     if(!(+pack.version>=22))return true;
     const L=local[t]||[];if(L.some(x=>x.id===r.id)){if(r.data.actualizar)return true;salteados.push(t+": ya estaba ("+r.id+")");return false}
     if(t==="movimientos"&&r.data.revisarDuplicado){const k=kMov(r.data);if(yaMov.get(k)){yaMov.set(k,yaMov.get(k)-1);salteados.push(`${fdate(r.data.fecha)} ${r.data.caja} ${fmt(r.data.monto)}: ya estaba cargado a mano`);return false}}
-    if((t==="jornales"||t==="bitacora")&&L.some(x=>x.id!==r.id&&x.fecha===r.data.fecha&&x.obra===r.data.obra)){salteados.push(`${t} ${fdate(r.data.fecha)} ${obraNombre(r.data.obra)}: ya estaba cargado`);return false}
+    if((t==="jornales"||t==="bitacora")&&L.some(x=>x.id!==r.id&&x.fecha===r.data.fecha&&x.obra===r.data.obra&&(t==="jornales"||bitHasta(x)===bitHasta(r.data)))){salteados.push(`${t} ${fdate(r.data.fecha)} ${obraNombre(r.data.obra)}: ya estaba cargado`);return false}
     return true});total+=by[t].length;if(!by[t].length)delete by[t]}
   const local2={movimientos:S.movs,jornales:S.jorn,bitacora:S.bit,obras:S.obras,empleados:S.emp,sueldos:S.liqs};
   const aBorrar=borrar.filter(b=>(local2[b.t]||[]).some(x=>x.id===b.id));
@@ -1724,8 +1780,8 @@ function vInicioEnc(){
   <div class="grid"><button class="btn pri" data-new="mov" style="padding:16px">+ Gasto</button><button class="btn pri" data-new="jor" style="padding:16px">+ Jornales</button><button class="btn pri" data-new="bit" style="padding:16px">+ Bitácora</button></div>
   ${S.perfil?.caja?`<section class="card"><div class="row between"><h3>Saldo de tu caja (${esc(S.perfil.caja)})</h3><span class="num ${saldoCaja(S.perfil.caja)<0?"neg":""}" style="font-size:22px;font-weight:800">${fmt(saldoCaja(S.perfil.caja))}</span></div></section>`:""}
   <section class="card"><h3 style="margin-bottom:10px">Bitácora de hoy</h3>
-    ${mias.length?`<div class="list">${mias.map(o=>{const b=S.bit.find(x=>x.obra===o.id&&x.fecha===hoyS);
-      return `<button class="item" data-bit-new="${esc(o.id)}"><span class="t">${esc(o.nombre)}</span><span class="s">${b?"Cargada":"Tocá para cargar"}</span><span class="m">${b?pillTrab(b.trabajo):`<span class="pill p-warn">Falta cargar</span>`}</span></button>`}).join("")}</div>`:`<div class="empty">No hay obras en curso.</div>`}</section>
+    ${mias.length?`<div class="list">${mias.map(o=>{const b=bitEn(o.id,hoyS);
+      return `<button class="item" data-bit-new="${esc(o.id)}"><span class="t">${esc(o.nombre)}</span><span class="s">${b?"Cargada":"Tocá para cargar"}</span><span class="m">${b?pillTrab(bitT(b,hoyS)):`<span class="pill p-warn">Falta cargar</span>`}</span></button>`}).join("")}</div>`:`<div class="empty">No hay obras en curso.</div>`}</section>
   <section class="card"><div class="row between" style="margin-bottom:10px"><h3>Últimos movimientos de tu caja</h3><button class="btn sm" data-go="caja">Ver todos</button></div>
     ${ult.length?`<div class="list">${ult.map(m=>`<button class="item" data-edit-mov="${esc(m.id)}"><span class="t">${esc(m.detalle||m.categoria)}</span><span class="s">${esc(fdate(m.fecha))} · ${esc(obraNombre(m.obra))}</span><span class="m">${fmt(m.monto)}</span></button>`).join("")}</div>`:`<div class="empty">Todavía no cargaste gastos.</div>`}</section>`;
 }
@@ -2065,7 +2121,7 @@ function vLegajo(){
   const sd=saldoObra(o,r);
   const rubros=Object.entries(rub).sort((a,b)=>tot(b[1])-tot(a[1]));
   const planH=isAdmin()?planObraHtml(o):"";
-  const ultB=S.bit.filter(b=>b.obra===o.id).sort((a,b)=>(b.fecha||"").localeCompare(a.fecha||"")).slice(0,5);
+  const ultB=S.bit.filter(b=>b.obra===o.id).sort((a,b)=>(bitHasta(b)||"").localeCompare(bitHasta(a)||"")).slice(0,5);
   return `<div class="row between"><button class="btn sm" data-go="obras">← Obras</button><div class="row" style="gap:6px">${isAdmin()?`<button class="btn sm" id="legPrint">🖨️ Imprimir ingresos</button>`:""}<button class="btn sm" id="legEdit">Editar datos de la obra</button></div></div>
   <section class="card" style="display:flex;flex-direction:column;gap:6px">
     <div class="row between"><h2>${esc(o.nombre)}</h2><span class="pill ${o.estado==="En curso"?"p-acc":o.estado==="Terminada"?"p-mut":"p-warn"}">${esc(o.estado||"En curso")}</span></div>
@@ -2102,7 +2158,7 @@ function vLegajo(){
   ${archivosHtml(o.id,LEG_CATS,"Archivos del legajo","en esta obra")}
   ${planH}
   <section class="card"><h3 style="margin-bottom:8px">Bitácora reciente</h3>
-    ${ultB.length?`<div class="list">${ultB.map(b=>`<button class="item" data-edit-bit="${esc(b.id)}"><span class="t">${esc(fdate(b.fecha))}</span><span class="s">${b.motivo&&b.trabajo!=="si"?esc(b.motivo)+" — ":""}${esc(b.detalle||"")}</span><span class="m">${pillTrab(b.trabajo)}</span></button>`).join("")}</div>`:`<div class="empty">Sin registros de bitácora.</div>`}</section>`;
+    ${ultB.length?`<div class="list">${ultB.map(b=>`<button class="item" data-edit-bit="${esc(b.id)}"><span class="t">${esc(bitFechaTxt(b))}</span><span class="s">${b.motivo&&b.trabajo!=="si"?esc(b.motivo)+" — ":""}${esc(b.detalle||"")}</span><span class="m">${pillTrab(b.trabajo)}</span></button>`).join("")}</div>`:`<div class="empty">Sin registros de bitácora.</div>`}</section>`;
 }
 function bindLegajo(){
   const o=S.obras.find(x=>x.id===S.legObra);if(!o)return;
@@ -2750,7 +2806,7 @@ const difHtml=d=>Math.abs(d)<1?`<span style="color:var(--good)">OK</span>`:`<b s
 function resumenDia(f){const mv=S.movs.filter(m=>m.fecha===f);const eg=mv.filter(m=>m.tipo==="egreso"),ing=mv.filter(m=>m.tipo==="ingreso"&&!/cambio/i.test(m.categoria||""));
   const porObra={};for(const m of eg){const k=obraNombre(m.obra);porObra[k]=(porObra[k]||0)+(+m.monto||0)}
   const jor=S.jorn.filter(j=>j.fecha===f),jc=jor.reduce((a,j)=>a+(+j.cantidad||0),0);
-  const act=sortObras(obrasActivas()).filter(o=>o.estado==="En curso"),sinBit=act.filter(o=>!S.bit.some(b=>b.obra===o.id&&b.fecha===f));
+  const act=sortObras(obrasActivas()).filter(o=>o.estado==="En curso"),sinBit=act.filter(o=>!bitEn(o.id,f));
   return {eg:eg.reduce((a,m)=>a+(+m.monto||0),0),ing:ing.reduce((a,m)=>a+(+m.monto||0),0),porObra,jor,jc,sinBit}}
 function resumenDiaHtml(f){const r=resumenDia(f);
   return `<section class="card"><h3 style="margin-bottom:8px">Resumen del día ${esc(fdate(f))}</h3>
@@ -3498,7 +3554,7 @@ function openResumenBit(){
     <div class="two"><label class="f">Desde<input type="date" id="rb_d" value="${m}-01"></label><label class="f">Hasta<input type="date" id="rb_h" value="${hoy()}"></label></div>
     <div class="chips"><button class="chip" data-rbq="sem">Esta semana</button><button class="chip" data-rbq="mes">Este mes</button><button class="chip" data-rbq="ant">Mes pasado</button><button class="chip" data-rbq="obra">Toda la obra</button></div>
     <p class="note" style="margin:0">Cuenta de lunes a sábado. Los días sin nada cargado salen como “sin registro”. Desde la ventana de impresión podés imprimir o guardar como PDF.</p>
-    <label style="display:flex;gap:8px;align-items:center"><input type="checkbox" id="rb_f" checked> Incluir fotos (hasta 2 por día)</label>
+    <label style="display:flex;gap:8px;align-items:center"><input type="checkbox" id="rb_f" checked> Incluir fotos (hasta 2 por día, 4 en los reportes de varios días)</label>
     <button class="btn pri" id="rb_ok">🖨️ Imprimir</button></div>`,sh=>{
     sh.querySelector("[data-close]").onclick=closeSheet;
     sh.querySelectorAll("[data-rbq]").forEach(b=>b.onclick=()=>{const q=b.dataset.rbq,t=hoy(),d=new Date(t+"T12:00");let a,z=t;
@@ -3508,26 +3564,28 @@ function openResumenBit(){
       else{const o=$("#rb_o").value;const fs=S.bit.filter(b=>o==="todas"||b.obra===o).map(b=>b.fecha).sort();const ob=S.obras.find(x=>x.id===o);a=(ob&&ob.fechaInicio)||fs[0]||t}
       $("#rb_d").value=a;$("#rb_h").value=z});
     $("#rb_ok").onclick=async()=>{const o=$("#rb_o").value,d=$("#rb_d").value,h=$("#rb_h").value;if(!d||!h||d>h)return toast("Revisá las fechas");
-      const ids=o==="todas"?sortObras(S.obras).filter(x=>!x.id.startsWith("_")&&S.bit.some(b=>b.obra===x.id&&b.fecha>=d&&b.fecha<=h)).map(x=>x.id):[o];
+      const ids=o==="todas"?sortObras(S.obras).filter(x=>!x.id.startsWith("_")&&S.bit.some(b=>b.obra===x.id&&bitHasta(b)>=d&&b.fecha<=h)).map(x=>x.id):[o];
       if(!ids.length)return toast("No hay registros de bitácora en esas fechas");
       const conF=$("#rb_f").checked;closeSheet();
-      if(conF){toast("Preparando fotos…");const ps=S.bit.filter(b=>ids.includes(b.obra)&&b.fecha>=d&&b.fecha<=h).flatMap(b=>(b.fotos||[]).slice(0,2));await urlsFotos(ps)}
+      if(conF){toast("Preparando fotos…");const ps=S.bit.filter(b=>ids.includes(b.obra)&&bitHasta(b)>=d&&b.fecha<=h).flatMap(b=>(b.fotos||[]).slice(0,bitVarios(b)?4:2));await urlsFotos(ps)}
       imprimirHtml(ids.map((id,i)=>hojaBit(id,d,h,i>0,conF)).join(""))}})}
 function hojaBit(obraId,d,h,salto,conF){
   const o=S.obras.find(x=>x.id===obraId)||{nombre:obraId};const logo=(document.querySelector("img.logo")||{}).src||"";
-  const porDia={};S.bit.filter(b=>b.obra===obraId&&b.fecha>=d&&b.fecha<=h).forEach(b=>{(porDia[b.fecha]=porDia[b.fecha]||[]).push(b)});
+  const porDia=bitPorDia(obraId),yaImp=new Set();
   const jor={};S.jorn.filter(j=>j.obra===obraId&&j.fecha>=d&&j.fecha<=h).forEach(j=>jor[j.fecha]=(jor[j.fecha]||0)+(+j.cantidad||0));
   const dias=[];for(let x=new Date(d+"T12:00");x.toISOString().slice(0,10)<=h;x.setDate(x.getDate()+1)){const f=x.toISOString().slice(0,10),dom=x.getDay()===0;if(dom&&!porDia[f])continue;dias.push(f)}
   const c={si:0,parcial:0,no:0,sin:0},mot={};
   const DN=["Dom","Lun","Mar","Mié","Jue","Vie","Sáb"];
-  const filas=dias.map(f=>{const L=porDia[f]||[];const t=L.length?(L.some(b=>b.trabajo==="si")?"si":L.some(b=>b.trabajo==="parcial")?"parcial":"no"):"sin";c[t]++;
-    L.filter(b=>b.trabajo!=="si"&&b.motivo).forEach(b=>mot[b.motivo]=(mot[b.motivo]||0)+1);
+  const filas=dias.map(f=>{const X=porDia[f]||[],L=X.map(x=>x.b),t=bitEst(X);c[t]++;
+    /* el reporte de varios días se escribe entero en su primer día; los demás remiten a él */
+    const nuevos=L.filter(b=>!yaImp.has(b)),repet=L.filter(b=>yaImp.has(b));L.forEach(b=>yaImp.add(b));
+    X.filter(x=>x.t===x.b.trabajo).map(x=>x.b).filter(b=>b.trabajo!=="si"&&b.motivo).forEach(b=>mot[b.motivo]=(mot[b.motivo]||0)+1);
     const est={si:"✔ Se trabajó",parcial:"◐ Parcial",no:"✖ No se trabajó",sin:"— Sin registro"}[t];
     const col={si:"#1d7a3a",parcial:"#a86b00",no:"#b3261e",sin:"#888"}[t];
-    const det=L.map(b=>[(b.trabajo!=="si"&&b.motivo)?b.motivo:"",b.detalle||""].filter(Boolean).join(" — ")).filter(Boolean).join(" · ");
-    const jj=jor[f]||L.map(b=>+b.jornales||0).reduce((a,b)=>Math.max(a,b),0)||"";
-    const fs=conF?L.flatMap(b=>b.fotos||[]).slice(0,2).map(p=>(_fotoUrl[p]||{}).u).filter(Boolean):[];
-    return `<tr><td style="white-space:nowrap">${DN[new Date(f+"T12:00").getDay()]} ${esc(fdate(f))}</td><td style="color:${col};font-weight:600;white-space:nowrap">${est}</td><td>${esc(det)}${fs.length?`<div style="display:flex;gap:6px;margin-top:6px">${fs.map(u=>`<img src="${esc(u)}" style="height:110px;max-width:48%;object-fit:cover;border-radius:4px">`).join("")}</div>`:""}</td><td style="text-align:center">${jj}</td></tr>`}).join("");
+    const det=[...nuevos.map(b=>(bitVarios(b)?`Reporte del ${bitFechaTxt(b)}: `:"")+[(b.trabajo!=="si"&&b.motivo)?b.motivo:"",b.detalle||""].filter(Boolean).join(" — ")),...repet.map(b=>`Incluido en el reporte del ${bitFechaTxt(b)}`)].filter(Boolean).join(" · ");
+    const jj=jor[f]||X.map(x=>x.t==="no"&&bitVarios(x.b)?0:+x.b.jornales||0).reduce((a,b)=>Math.max(a,b),0)||"";
+    const fs=conF?nuevos.flatMap(b=>b.fotos||[]).slice(0,nuevos.some(bitVarios)?4:2).map(p=>(_fotoUrl[p]||{}).u).filter(Boolean):[];
+    return `<tr><td style="white-space:nowrap">${DN[new Date(f+"T12:00").getDay()]} ${esc(fdate(f))}</td><td style="color:${col};font-weight:600;white-space:nowrap">${est}</td><td>${esc(det)}${fs.length?`<div style="display:flex;flex-wrap:wrap;gap:6px;margin-top:6px">${fs.map(u=>`<img src="${esc(u)}" style="height:110px;max-width:48%;object-fit:cover;border-radius:4px">`).join("")}</div>`:""}</td><td style="text-align:center">${jj}</td></tr>`}).join("");
   const td="border:1px solid #ccc;padding:5px 7px;vertical-align:top;text-align:left";
   return `<div style="${salto?"page-break-before:always;":""}font:12px/1.4 system-ui,sans-serif;color:#111">
   <div style="display:flex;justify-content:space-between;align-items:center;border-bottom:2px solid #111;padding-bottom:8px;margin-bottom:10px">
@@ -3590,7 +3648,7 @@ function vEncargados(){
   const L=S.perfiles.filter(u=>u.rol==="encargado"),mes=hoy().slice(0,7),fin=new Date(+mes.slice(0,4),+mes.slice(5),0).getDate();
   return `<div class="row between"><h2>Encargados</h2><button class="btn pri sm" id="enc_new">+ Nuevo encargado</button></div>
   <p class="note" style="margin:0">Cada encargado entra con su usuario y solo ve sus obras: carga gastos de su caja, jornales, bitácora y fotos.</p>
-  ${L.map(u=>{const obs=S.obras.filter(o=>(o.encargados||[]).includes(u.id));const ult=S.bit.filter(b=>b._por===u.id).map(b=>b.fecha).sort().pop();
+  ${L.map(u=>{const obs=S.obras.filter(o=>(o.encargados||[]).includes(u.id));const ult=S.bit.filter(b=>b._por===u.id).map(bitHasta).sort().pop();
     const sin=bitDias(obs.filter(o=>o.estado!=="Terminada"),mes+"-01",mes+"-"+String(fin).padStart(2,"0")).filter(d=>d.est==="sin").length;
     const sal=u.caja?saldos(u.caja):null;
     return `<section class="card" style="display:flex;flex-direction:column;gap:8px">
@@ -4200,7 +4258,7 @@ function faltantesEnc(mes){const fin=new Date(+mes.slice(0,4),+mes.slice(5),0).g
     const D=bitDias(obs,mes+"-01",mes+"-"+String(fin).padStart(2,"0")).filter(d=>d.est==="sin");return {u,obs,D}}).filter(x=>x.D.length)}
 function textoRecordatorio(x){const nom=(x.u.nombre||verUsuario(x.u)).split(/\s+/)[0];const porObra={};x.D.forEach(d=>{(porObra[d.obra]=porObra[d.obra]||[]).push(d.fecha)});
   return `Hola ${nom}! 👋 Te recuerdo cargar la *bitácora* en la app. Faltan estos días:\n\n`+Object.entries(porObra).map(([o,fs])=>`📒 ${obraNombre(o)}: ${fs.sort().map(f=>fdia(f)).join(", ")}`).join("\n")+
-    `\n\nEntrá acá: ${urlApp()}\nEn Bitácora tocá "Sin registro" y cargá cada día (si no se trabajó, poné el motivo). ¡Gracias!`}
+    `\n\nEntrá acá: ${urlApp()}\nEn Bitácora tocá "Sin registro" y cargá cada día, o todos juntos con "Varios días" (si no se trabajó, poné el motivo). ¡Gracias!`}
 function openRecordatorios(){const mes=S.filt.bmes&&S.filt.bmes!=="todo"?S.filt.bmes:hoy().slice(0,7);
   cargarPerfiles().then(()=>{const L=faltantesEnc(mes);
     openSheet(`<div style="display:flex;flex-direction:column;gap:10px">${sheetHead("Recordatorios de bitácora · "+mlabel(mes))}
@@ -4378,7 +4436,7 @@ const NOV_VISTA={bitacora:"bitacora",jornales:"jornales",cierres:"cierre",movimi
 const NOV_FILTROS=[["todas","Todas"],["bitacora","Bitácora"],["jornales","Jornales"],["movimientos","Caja"],["cierres","Cierres"]];
 const novQueMov=d=>d.tipo==="egreso"?"un gasto":d.tipo==="ingreso"?"un ingreso":d.tipo==="pase"?"un pase entre cajas":d.tipo==="cambio"?"un cambio de dólares":d.tipo==="pagoTarjeta"?"un pago de tarjeta":"un movimiento";
 function novDetalle(n){const d=n.data||{},obra=n.obra_nombre||"",p=[];
-  if(n.tabla==="bitacora"){if(obra)p.push(obra);if(d.fecha)p.push(fdate(d.fecha));
+  if(n.tabla==="bitacora"){if(obra)p.push(obra);if(d.fecha)p.push(bitFechaTxt(d));
     if(d.trabajo==="si")p.push("se trabajó");else if(d.trabajo==="no")p.push("no se trabajó"+(d.motivo?": "+d.motivo:""));else if(d.trabajo)p.push("trabajo parcial"+(d.motivo?": "+d.motivo:""))}
   else if(n.tabla==="jornales"){if(obra)p.push(obra);if(d.fecha)p.push(fdate(d.fecha));if(d.cantidad)p.push(d.cantidad+" jornal"+(+d.cantidad===1?"":"es"))}
   else if(n.tabla==="cierres"){if(d.caja)p.push("Caja "+d.caja);if(d.fecha)p.push(fdate(d.fecha))}

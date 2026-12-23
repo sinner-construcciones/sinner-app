@@ -121,7 +121,8 @@ Deno.serve(async (req) => {
     if (encs.length) {
       const [{ data: obras }, { data: bits }] = await Promise.all([
         db.from("obras").select("id,data"),
-        db.from("bitacora").select("data").eq("data->>fecha", hoy),
+        // el día puede estar cargado solo o dentro de un reporte de varios días (fecha a hasta)
+        db.from("bitacora").select("data").lte("data->>fecha", hoy).or(`data->>fecha.eq.${hoy},data->>hasta.gte.${hoy}`),
       ]);
       const cargadas = new Set((bits || []).map((b: any) => b.data && b.data.obra));
       for (const u of encs) {
@@ -172,7 +173,7 @@ function detalleNov(n: any): string {
   const p: string[] = [];
   if (n.tabla === "bitacora") {
     if (obra) p.push(obra);
-    if (d.fecha) p.push(fDia(d.fecha));
+    if (d.fecha) p.push(fDia(d.fecha) + (d.hasta && d.hasta > d.fecha ? " al " + fDia(d.hasta) : ""));
     if (d.trabajo === "si") p.push("se trabajó");
     else if (d.trabajo === "no") p.push("no se trabajó" + (d.motivo ? ": " + d.motivo : ""));
     else if (d.trabajo) p.push("trabajo parcial" + (d.motivo ? ": " + d.motivo : ""));
