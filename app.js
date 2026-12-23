@@ -123,13 +123,17 @@ function costoManoObra(id){return manoObraDet(id).total}
    Un registro puede cubrir un período: fecha = desde, hasta = último día, dias = los días en que se trabajó.
    Si un día del período tiene además su propio registro, vale el propio. Los domingos solo cuentan si están en dias. */
 const bitHasta=b=>b.hasta&&b.hasta>b.fecha?b.hasta:b.fecha;
+/* días que no son hábiles en una obra: domingo, y también el sábado si la obra tiene sinSabado (trabaja de lunes a viernes) */
+const sinSab=obra=>!!(S.obras.find(o=>o.id===obra)||{}).sinSabado;
+const sabLibre=(obra,f)=>dt(f).getDay()===6&&sinSab(obra);
+const diaLibre=(obra,f)=>dt(f).getDay()===0||sabLibre(obra,f);
 const bitVarios=b=>bitHasta(b)>b.fecha;
 const rangoDias=(d,h)=>{const L=[];for(let f=d;f<=h&&L.length<400;f=addDias(f,1))L.push(f);return L};
 /* estado de un registro en un día puntual: si / parcial / no, o "" si no lo cubre */
 function bitT(b,f){if(!bitVarios(b))return b.fecha===f?b.trabajo:"";
   if(f<b.fecha||f>b.hasta)return "";
-  const on=b.dias?b.dias.includes(f):dt(f).getDay()!==0;
-  if(on&&b.trabajo!=="no")return b.trabajo;return dt(f).getDay()===0?"":"no"}
+  const on=b.dias?b.dias.includes(f):!diaLibre(b.obra,f);
+  if(on&&b.trabajo!=="no")return b.trabajo;return diaLibre(b.obra,f)?"":"no"}
 const bitEn=(obra,f)=>S.bit.find(b=>b.obra===obra&&!bitVarios(b)&&b.fecha===f)||S.bit.find(b=>b.obra===obra&&bitVarios(b)&&bitT(b,f));
 /* {fecha:[{b,t}]} de una obra */
 function bitPorDia(obra){const L=S.bit.filter(b=>b.obra===obra&&b.fecha),M={};
@@ -175,7 +179,7 @@ function saldoObra(o,r){const ad=adicDe(o);if(!o.contratoUsd&&!ad.usd&&!ad.ars)r
 const aUsd=n=>{const b=num(S.cfg.cotizacion);return b?"≈ "+fmtU(Math.round(n/b)):""};
 
 /* ---------- navegación ---------- */
-const VERSION="23/12 11:47";
+const VERSION="23/12 12:29";
 const VIEWS=["tarjetas","usd","fede","portada","inicio","cierre","empresa","sueldos","legajo","clientes","cliente","proveedores","proveedor","contactos","archivos","caja","jornales","bitacora","obras","presupuestos","buscar","encargados","proyeccion","agenda","sec-inicio","sec-dinero","sec-obras","sec-personal","sec-empresa","sec-admin","ms","msd","general","pronto","stock","posibles","posible","fijos","planilla","seguridad"];
 const VIEWS_ENC=["portada","inicio","caja","cierre","jornales","bitacora","agenda","stock"];
 /* "bitacora" = tercerizado: solo carga la bitácora (con fotos) de sus obras y usa la agenda. Para el resto de la app cuenta como encargado */
@@ -229,7 +233,7 @@ function vInicio(){
   const jm=S.jorn.filter(j=>(j.fecha||"").startsWith(mes));
   const jc=jm.reduce((a,j)=>a+(+j.cantidad||0),0);
   const act=sortObras(obrasActivas()).filter(o=>o.estado==="En curso");
-  const falt=act.filter(o=>!bitEn(o.id,hoyS));
+  const falt=act.filter(o=>!bitEn(o.id,hoyS)&&!sabLibre(o.id,hoyS));
   return importBanner()+`
   <div class="row between"><h2>Hola, ${esc(S.perfil?.nombre||"")}</h2><span class="note">${esc(dlabel(hoyS))}</span></div>
   <section class="card"><div class="row between" style="margin-bottom:10px"><h3>Saldo de cajas</h3><button class="btn sm" data-go="caja">Ver caja</button></div>
@@ -246,7 +250,7 @@ function vInicio(){
   <section class="card"><div class="row between" style="margin-bottom:10px"><h3>Bitácora de hoy</h3>${falt.length?`<span class="pill p-warn">Faltan ${falt.length}</span>`:act.length?`<span class="pill p-good">Al día</span>`:""}</div>
     ${act.length?`<div class="list">${act.map(o=>{const b=bitEn(o.id,hoyS);
       return `<button class="item" data-bit-new="${esc(o.id)}"><span class="t">${esc(o.nombre)}</span><span class="s">${esc(o.encargado||"Sin encargado")}</span>
-      <span class="m">${b?pillTrab(bitT(b,hoyS)):`<span class="pill p-warn">Falta cargar</span>`}</span></button>`}).join("")}</div>`
+      <span class="m">${b?pillTrab(bitT(b,hoyS)):`<span class="pill ${sabLibre(o.id,hoyS)?`p-mut">Sábado libre`:`p-warn">Falta cargar`}</span>`}</span></button>`}).join("")}</div>`
       :`<div class="empty">No hay obras en curso. Cargalas en Obras.</div>`}
   </section>
   <section class="card"><div class="row between" style="margin-bottom:10px"><h3>Resultado por obra</h3><button class="btn sm" data-go="obras">Ver obras</button></div>
@@ -338,7 +342,7 @@ function bitDias(obras,desde,hasta){
   const out=[];const t=hoy();if(hasta>t)hasta=t;
   for(const o of obras){let d0=desde;const f=fechasObra(o);if(!f.ini)continue;if(f.ini>d0)d0=f.ini;let d1=hasta;if(f.fin&&f.fin<d1)d1=f.fin;
     const reg=bitPorDia(o.id);
-    for(let x=new Date(d0+"T12:00");x.toISOString().slice(0,10)<=d1;x.setDate(x.getDate()+1)){const f2=x.toISOString().slice(0,10),L=reg[f2]||[];if(x.getDay()===0&&!L.length)continue;
+    for(let x=new Date(d0+"T12:00");x.toISOString().slice(0,10)<=d1;x.setDate(x.getDate()+1)){const f2=x.toISOString().slice(0,10),L=reg[f2]||[];if(diaLibre(o.id,f2)&&!L.length)continue;
       out.push({obra:o.id,fecha:f2,est:bitEst(L)})}}
   return out}
 function vBitacora(){
@@ -365,7 +369,7 @@ function vBitacora(){
   ${mes!=="todo"?`<section class="card" style="display:flex;flex-direction:column;gap:8px">
     <div class="row between"><b>${ob==="todas"?"Todas las obras en curso":esc(obraNombre(ob))} · ${esc(mlabel(mes))}</b><b style="font-size:20px;color:${pct===null?"var(--muted)":pct>=80?"var(--good)":pct>=60?"var(--warn)":"var(--bad)"}">${pct===null?"—":pct+"%"}</b></div>
     <div style="height:8px;border-radius:6px;background:var(--line);overflow:hidden"><div style="height:100%;width:${pct||0}%;background:${pct>=80?"var(--good)":pct>=60?"var(--warn)":"var(--bad)"}"></div></div>
-    <div class="note" style="margin:0">Trabajado del mes: días trabajados (los parciales cuentan medio) sobre ${D.length} día${D.length===1?"":"s"} hábil${D.length===1?"":"es"} hasta hoy, de lunes a sábado${ob==="todas"?", sumando todas las obras":""}.</div>
+    <div class="note" style="margin:0">Trabajado del mes: días trabajados (los parciales cuentan medio) sobre ${D.length} día${D.length===1?"":"s"} hábil${D.length===1?"":"es"} hasta hoy, de lunes a ${ob!=="todas"&&sinSab(ob)?"viernes":"sábado"}${ob==="todas"?", sumando todas las obras"+(obras.some(o=>o.sinSabado)?` (${obras.filter(o=>o.sinSabado).map(o=>esc(o.nombre)).join(", ")}: de lunes a viernes)`:""):""}.</div>
     <div class="grid">${stat("si","Trabajados","pos")}${stat("parcial","Parciales","")}${stat("no","No trabajados","neg")}${stat("sin","Sin registro","")}</div>
     ${tip?`<button class="btn sm" data-btipo="">Ver todos los días ✕</button>`:`<div class="note" style="margin:0">Tocá un número para ver esos días.</div>`}
     </section>`:""}
@@ -851,7 +855,7 @@ function openPago(){
 function vPortada(){
   const enc=isEnc(),hoyS=hoy(),logo=($(".logo")||{}).src||"";
   const act=obrasActivas().filter(o=>o.estado==="En curso");
-  const falt=act.filter(o=>!bitEn(o.id,hoyS)).length;
+  const falt=act.filter(o=>!bitEn(o.id,hoyS)&&!sabLibre(o.id,hoyS)).length;
   const hora=new Date().getHours(),saludo=hora<13?"Buen día":hora<20?"Buenas tardes":"Buenas noches";
   const nombre=(S.perfil&&S.perfil.nombre)||(typeof SUPABASE_URL==="undefined"?"Tami":"");
   const mesS=hoyS.slice(0,7),jm=S.jorn.filter(j=>(j.fecha||"").startsWith(mesS)).reduce((a,j)=>a+(+j.cantidad||0),0);
@@ -1465,7 +1469,7 @@ function openBit(b){
       box.querySelectorAll("[data-ver]").forEach(x=>x.onclick=()=>{if(x.dataset.ver)window.open(x.dataset.ver,"_blank")})};
     pintar();
     $("#b_fin").onchange=async ev=>{const fs=[...ev.target.files];ev.target.value="";for(const f of fs){try{const bl=await achicarFoto(f);ft.nuevas.push({blob:bl,url:URL.createObjectURL(bl)})}catch(_){toast("Una foto no se pudo leer")}}pintar()};
-    const diaOn=f=>st.dia[f]??dt(f).getDay()!==0;
+    const diaOn=f=>st.dia[f]??!diaLibre($("#b_obra").value,f);
     const upd=()=>{sh.querySelectorAll("#segT button").forEach(x=>x.setAttribute("aria-pressed",x.dataset.t===st.t));$("#wMot").style.display=st.t==="si"?"none":"";
       const d=$("#b_fecha").value,h=$("#b_hasta").value,R=st.v&&d&&h&&h>=d?rangoDias(d,h):[];
       sh.querySelectorAll("#segV button").forEach(x=>x.setAttribute("aria-pressed",!!x.dataset.v===st.v));
@@ -1486,7 +1490,7 @@ function openBit(b){
       if(v&&$("#b_hasta").value<=f){let d=f,h=f;
         for(let i=0;i<6&&libre(addDias(d,-1));i++)d=addDias(d,-1);
         for(let i=0;i<6&&h<hoy()&&libre(addDias(h,1));i++)h=addDias(h,1);
-        while(d<f&&dt(d).getDay()===0)d=addDias(d,1);
+        while(d<f&&diaLibre(o,d))d=addDias(d,1);
         $("#b_fecha").value=d;$("#b_hasta").value=h}
       else if(!v&&!e){$("#b_fecha").value=$("#b_hasta").value||f;$("#b_hasta").value=$("#b_fecha").value}
       upd()});
@@ -1800,7 +1804,7 @@ function vInicioEnc(){
   ${S.perfil?.caja?`<section class="card"><div class="row between"><h3>Saldo de tu caja (${esc(S.perfil.caja)})</h3><span class="num ${saldoCaja(S.perfil.caja)<0?"neg":""}" style="font-size:22px;font-weight:800">${fmt(saldoCaja(S.perfil.caja))}</span></div></section>`:""}
   <section class="card"><h3 style="margin-bottom:10px">Bitácora de hoy</h3>
     ${mias.length?`<div class="list">${mias.map(o=>{const b=bitEn(o.id,hoyS);
-      return `<button class="item" data-bit-new="${esc(o.id)}"><span class="t">${esc(o.nombre)}</span><span class="s">${b?"Cargada":"Tocá para cargar"}</span><span class="m">${b?pillTrab(bitT(b,hoyS)):`<span class="pill p-warn">Falta cargar</span>`}</span></button>`}).join("")}</div>`:`<div class="empty">No hay obras en curso.</div>`}</section>
+      return `<button class="item" data-bit-new="${esc(o.id)}"><span class="t">${esc(o.nombre)}</span><span class="s">${b?"Cargada":"Tocá para cargar"}</span><span class="m">${b?pillTrab(bitT(b,hoyS)):`<span class="pill ${sabLibre(o.id,hoyS)?`p-mut">Sábado libre`:`p-warn">Falta cargar`}</span>`}</span></button>`}).join("")}</div>`:`<div class="empty">No hay obras en curso.</div>`}</section>
   <section class="card"><div class="row between" style="margin-bottom:10px"><h3>Últimos movimientos de tu caja</h3><button class="btn sm" data-go="caja">Ver todos</button></div>
     ${ult.length?`<div class="list">${ult.map(m=>`<button class="item" data-edit-mov="${esc(m.id)}"><span class="t">${esc(m.detalle||m.categoria)}</span><span class="s">${esc(fdate(m.fecha))} · ${esc(obraNombre(m.obra))}</span><span class="m">${fmt(m.monto)}</span></button>`).join("")}</div>`:`<div class="empty">Todavía no cargaste gastos.</div>`}</section>`;
 }
@@ -2825,7 +2829,7 @@ const difHtml=d=>Math.abs(d)<1?`<span style="color:var(--good)">OK</span>`:`<b s
 function resumenDia(f){const mv=S.movs.filter(m=>m.fecha===f);const eg=mv.filter(m=>m.tipo==="egreso"),ing=mv.filter(m=>m.tipo==="ingreso"&&!/cambio/i.test(m.categoria||""));
   const porObra={};for(const m of eg){const k=obraNombre(m.obra);porObra[k]=(porObra[k]||0)+(+m.monto||0)}
   const jor=S.jorn.filter(j=>j.fecha===f),jc=jor.reduce((a,j)=>a+(+j.cantidad||0),0);
-  const act=sortObras(obrasActivas()).filter(o=>o.estado==="En curso"),sinBit=act.filter(o=>!bitEn(o.id,f));
+  const act=sortObras(obrasActivas()).filter(o=>o.estado==="En curso"),sinBit=act.filter(o=>!bitEn(o.id,f)&&!sabLibre(o.id,f));
   return {eg:eg.reduce((a,m)=>a+(+m.monto||0),0),ing:ing.reduce((a,m)=>a+(+m.monto||0),0),porObra,jor,jc,sinBit}}
 function resumenDiaHtml(f){const r=resumenDia(f);
   return `<section class="card"><h3 style="margin-bottom:8px">Resumen del día ${esc(fdate(f))}</h3>
@@ -3589,7 +3593,7 @@ function openResumenBit(){
     <label class="f">Obra<select id="rb_o"><option value="todas">Todas (una hoja por obra)</option>${sortObras(S.obras).filter(o=>!o.id.startsWith("_")).map(o=>`<option value="${esc(o.id)}" ${o.id===ob?"selected":""}>${esc(o.nombre)}</option>`).join("")}</select></label>
     <div class="two"><label class="f">Desde<input type="date" id="rb_d" value="${m}-01"></label><label class="f">Hasta<input type="date" id="rb_h" value="${hoy()}"></label></div>
     <div class="chips"><button class="chip" data-rbq="sem">Esta semana</button><button class="chip" data-rbq="mes">Este mes</button><button class="chip" data-rbq="ant">Mes pasado</button><button class="chip" data-rbq="obra">Toda la obra</button></div>
-    <p class="note" style="margin:0">Cuenta de lunes a sábado. Los días sin nada cargado salen como “sin registro”. Desde la ventana de impresión podés imprimir o guardar como PDF.</p>
+    <p class="note" style="margin:0">Cuenta de lunes a sábado (o a viernes, en las obras que no trabajan los sábados). Los días sin nada cargado salen como “sin registro”. Desde la ventana de impresión podés imprimir o guardar como PDF.</p>
     <label style="display:flex;gap:8px;align-items:center"><input type="checkbox" id="rb_f" checked> Incluir fotos (hasta 2 por día, 4 en los reportes de varios días)</label>
     <button class="btn pri" id="rb_ok">🖨️ Imprimir</button></div>`,sh=>{
     sh.querySelector("[data-close]").onclick=closeSheet;
@@ -3609,7 +3613,7 @@ function hojaBit(obraId,d,h,salto,conF){
   const o=S.obras.find(x=>x.id===obraId)||{nombre:obraId};const logo=(document.querySelector("img.logo")||{}).src||"";
   const porDia=bitPorDia(obraId),yaImp=new Set();
   const jor={};S.jorn.filter(j=>j.obra===obraId&&j.fecha>=d&&j.fecha<=h).forEach(j=>jor[j.fecha]=(jor[j.fecha]||0)+(+j.cantidad||0));
-  const dias=[];for(let x=new Date(d+"T12:00");x.toISOString().slice(0,10)<=h;x.setDate(x.getDate()+1)){const f=x.toISOString().slice(0,10),dom=x.getDay()===0;if(dom&&!porDia[f])continue;dias.push(f)}
+  const dias=[];for(let x=new Date(d+"T12:00");x.toISOString().slice(0,10)<=h;x.setDate(x.getDate()+1)){const f=x.toISOString().slice(0,10),libre=diaLibre(obraId,f);if(libre&&!porDia[f])continue;dias.push(f)}
   const c={si:0,parcial:0,no:0,sin:0},mot={};
   const DN=["Dom","Lun","Mar","Mié","Jue","Vie","Sáb"];
   const filas=dias.map(f=>{const X=porDia[f]||[],L=X.map(x=>x.b),t=bitEst(X);c[t]++;
@@ -3629,7 +3633,7 @@ function hojaBit(obraId,d,h,salto,conF){
   <div style="font-size:15px;font-weight:700">${esc(o.nombre)}</div>${o.cliente?`<div>Cliente: ${esc(o.cliente)}</div>`:""}${o.direccion?`<div>${esc(o.direccion)}</div>`:""}
   <table style="border-collapse:collapse;margin:10px 0;width:100%"><tr>
     <td style="${td}">Días trabajados<br><b style="font-size:16px">${c.si}</b></td><td style="${td}">Parciales<br><b style="font-size:16px">${c.parcial}</b></td>
-    <td style="${td}">No se trabajó<br><b style="font-size:16px">${c.no}</b></td><td style="${td}">Sin registro<br><b style="font-size:16px">${c.sin}</b></td><td style="${td}">Días hábiles (lun a sáb)<br><b style="font-size:16px">${dias.length}</b></td></tr></table>
+    <td style="${td}">No se trabajó<br><b style="font-size:16px">${c.no}</b></td><td style="${td}">Sin registro<br><b style="font-size:16px">${c.sin}</b></td><td style="${td}">Días hábiles (lun a ${o.sinSabado?"vie":"sáb"})<br><b style="font-size:16px">${dias.length}</b></td></tr></table>
   ${Object.keys(mot).length?`<div style="margin-bottom:8px"><b>Motivos de días sin trabajo o parciales:</b> ${Object.entries(mot).sort((a,b)=>b[1]-a[1]).map(([k,v])=>`${esc(k)}: ${v} día${v===1?"":"s"}`).join(" · ")}</div>`:""}
   <table style="border-collapse:collapse;width:100%"><thead><tr style="background:#eee"><th style="${td};text-align:left">Fecha</th><th style="${td};text-align:left">Estado</th><th style="${td};text-align:left">Motivo / qué se hizo</th><th style="${td}">Jornales</th></tr></thead>
   <tbody>${filas.replace(/<td/g,`<td style="${td}"`).replace(/<td style="([^"]*)" style="/g,'<td style="$1;')}</tbody></table>
