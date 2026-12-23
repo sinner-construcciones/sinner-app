@@ -1312,7 +1312,7 @@ function openMov(m,preset){
       else if(st.tipo==="mover"){if(!monto)return toast("Falta el monto");if($("#m_cuenta").value===$("#m_cuentaA").value)return toast("Elegí dos cuentas distintas")}
       else if(!monto)return toast("Falta el monto");
       const d={fecha:$("#m_fecha").value,tipo:st.tipo,caja:$("#m_caja").value,monto,detalle:$("#m_det").value.trim(),creado:m.creado};
-      for(const k of ["reciboNro","remitoNro","remitoA","remitoDoc","remitoForma","remitoItems","origen","comprobante"])if(m[k]!=null&&m[k]!=="")d[k]=m[k];
+      for(const k of ["reciboNro","remitoNro","remitosAnt","remitoA","remitoDoc","remitoForma","remitoItems","origen","comprobante"])if(m[k]!=null&&m[k]!=="")d[k]=m[k];
       if(st.tipo==="egreso"&&st.pago==="tarjeta"&&!isEnc()){d.pago="tarjeta";d.tarjeta=$("#m_tarj").value;d.cuotas=Math.max(1,parseInt($("#m_cuotas").value)||1);d.mesPrimerResumen=$("#m_mes1").value||sigMes(d.fecha.slice(0,7));d.caja=duenoTarjeta(d.tarjeta)}
       else if(e&&m.pago==="tarjeta"){d.pago=null;d.tarjeta=null;d.cuotas=null;d.mesPrimerResumen=null}
       if(usdMode){d.moneda="USD";d.usd=ux;const r=ultimoCambio(d.caja,d.fecha);d.cotizacion=r?r.cot:num(S.cfg.cotizacion);d.cotRef=r?"ultimo cambio":"blue"}
@@ -1349,7 +1349,7 @@ function openMov(m,preset){
       if($("#wUsdRef").style.display!=="none")d.usdRef=num($("#m_usdref").value)||0;
       for(const k of ["empleadoId","liquidacion","usdRef","presMS","dueno"])if(m[k]!=null&&d[k]==null)d[k]=m[k];
       if(m.tercBruto!=null&&d.terc&&d.terc===m.terc){for(const k of ["tercSem","tercReparo","tercHerr","tercAv"])if(m[k]!=null)d[k]=m[k];d.tercBruto=m2(d.monto+(+m.tercReparo||0)+(+m.tercHerr||0))}
-      const rem=!e&&st.tipo==="egreso"&&$("#m_rem")&&$("#m_rem").checked;
+      const rem=st.tipo==="egreso"&&(e?!!(preset&&preset.volverRemito):$("#m_rem")&&$("#m_rem").checked);
       const pd=$("#m_pagoDe");if(pd&&pd.value){d.caja=pd.value;d.cargadoPor=(S.perfil&&S.perfil.nombre)||"encargado";d.detalle=(d.detalle?d.detalle+" ":"")+"(cargado por "+d.cargadoPor+")"}
       const stkRows=!isEnc()&&$("#m_stk")&&$("#m_stk").checked&&d.tipo==="egreso"?[...document.querySelectorAll("#m_stkRows [data-srow]")].map(r=>({material:r.querySelector("[data-k=mat]").value.trim(),cant:num(r.querySelector("[data-k=cant]").value),unidad:r.querySelector("[data-k=uni]").value})).filter(x=>x.material&&x.cant):[];
       if(!e&&!confirmarDuplicado(d,null))return;
@@ -1360,7 +1360,7 @@ function openMov(m,preset){
         if(d.comision>0){await ref.set({fecha:d.fecha,tipo:"egreso",caja:d.caja,cuenta:d.cuentaDe,monto:d.comision,obra:"_empresa",categoria:"Comisiones bancarias",detalle:`Comisión por pasar ${fmt(d.monto)} de ${d.cuentaDe} a ${d.cuentaA}`,creado:Date.now()});
           const mid=typeof nid==="string"?nid:m.id;if(!cid)await db.collection("movimientos").doc(mid).set({...d,comisionMovId:ref.id})}
         else if(cid)await ref.delete()}
-      if(nid){closeSheet();toast(d.tipo==="pase"?`Guardado: entra a ${d.cajaDestino} y sale de ${d.caja}`:"Guardado en la caja "+d.caja);if(rem)setTimeout(()=>emitirRemito({...d,id:typeof nid==="string"?nid:m.id},true),350)}};
+      if(nid){closeSheet();toast(d.tipo==="pase"?`Guardado: entra a ${d.cajaDestino} y sale de ${d.caja}`:"Guardado en la caja "+d.caja);if(rem)setTimeout(()=>emitirRemito({...(e&&m.por?{por:m.por}:{}),...d,id:typeof nid==="string"?nid:m.id},!e),350)}};
   });
 }
 
@@ -2567,13 +2567,14 @@ async function emitirRecibo(m){
 
 
 /* ---------- remito / comprobante de pago: se genera desde el mismo gasto, sin doble carga ---------- */
+const proxRemito=()=>Math.max(0,...S.movs.flatMap(x=>[+x.remitoNro||0,...(x.remitosAnt||[]).map(Number)]))+1;
 async function emitirRemito(m,recien){
   let nro=m.remitoNro;
-  if(!nro){nro=Math.max(0,...S.movs.map(x=>+x.remitoNro||0))+1;
+  if(!nro){nro=proxRemito();
     const {id,_por,...rest}=m;try{await db.collection("movimientos").doc(id).set({...rest,remitoNro:nro});m.remitoNro=nro}catch(e){return toast("No se pudo numerar el remito")}}
   const prov=(S.prov.find(p=>p.id===m.proveedorId)||{}).nombre||"";
   const logo=(document.querySelector("img.logo")||{}).src||"";
-  const N=String(nro).padStart(4,"0");
+  const N=String(nro).padStart(4,"0"),ant=(m.remitosAnt||[]).length?String(m.remitosAnt[m.remitosAnt.length-1]).padStart(4,"0"):"";
   const ent=Math.floor(+m.monto||0),cts=Math.round(((+m.monto||0)-ent)*100);
   openSheet(`<div style="display:flex;flex-direction:column;gap:12px">${sheetHead("Remito de pago N° "+N)}
     ${recien?`<div class="banner">✅ El gasto ya quedó cargado en la caja <b>${esc(m.caja)}</b>. Este remito es el comprobante para que firme quien cobra.</div>`:""}
@@ -2582,15 +2583,16 @@ async function emitirRemito(m,recien){
     <label class="f">Detalle (una línea por ítem: cantidad y descripción)<textarea id="rm_it" rows="3" placeholder="Ej: 10 bolsas de cemento">${esc(m.remitoItems||"")}</textarea></label>
     <div id="remito" style="background:#fff;color:#111;border:1px solid #ccc;border-radius:10px;padding:18px;font-size:14px"></div>
     <div class="row"><button class="btn pri" id="rm_print">Imprimir / Guardar PDF</button><button class="btn" id="rm_save">Guardar datos del remito</button></div>
-    <p class="note" style="margin:0">El monto, la fecha, la obra y la caja salen del gasto: si hay que corregirlos, se corrige el gasto y el remito se actualiza solo.</p></div>`,sh=>{
+    ${isAdmin()?`<div class="row"><button class="btn" type="button" id="rm_edit">✏️ Modificar monto, fecha, obra o concepto</button><button class="btn" type="button" id="rm_new">+ Remito nuevo de otro pago</button><button class="btn" type="button" id="rm_re">🔄 Rehacer con otro número</button></div>`:""}
+    <p class="note" style="margin:0">El monto, la fecha, la obra y la caja salen del gasto: si los modificás, se corrige también el gasto en la caja y el remito mantiene su número.</p></div>`,sh=>{
     sh.querySelector("[data-close]").onclick=closeSheet;
     const pintar=()=>{const it=$("#rm_it").value.split("\n").map(x=>x.trim()).filter(Boolean);
       $("#remito").innerHTML=`<div style="display:flex;justify-content:space-between;align-items:flex-start;gap:12px;border-bottom:2px solid #c9a227;padding-bottom:10px">
         ${logo?`<img src="${logo}" alt="Sinner Construcciones" style="height:54px">`:"<b>Sinner Construcciones</b>"}
-        <div style="text-align:right"><div style="font-size:18px;font-weight:800">REMITO DE PAGO</div><div>N° ${N}</div><div>Fecha: ${esc(fdate(m.fecha))}</div></div></div>
+        <div style="text-align:right"><div style="font-size:18px;font-weight:800">REMITO DE PAGO</div><div>N° ${N}</div><div>Fecha: ${esc(fdate(m.fecha))}</div>${ant?`<div style="font-size:12px;color:#555">Reemplaza al N° ${ant}</div>`:""}</div></div>
         <table style="width:100%;margin:12px 0;border-collapse:collapse;font-size:13px">
           <tr><td style="padding:3px 0;color:#555;width:38%">Pagado a</td><td><b>${esc($("#rm_a").value||"____________________")}</b>${$("#rm_doc").value?" · "+esc($("#rm_doc").value):""}</td></tr>
-          <tr><td style="padding:3px 0;color:#555">Obra</td><td>${esc(obraNombre(m.obra))}</td></tr>
+          ${m.obra==="_empresa"?"":`<tr><td style="padding:3px 0;color:#555">Obra</td><td>${esc(obraNombre(m.obra))}</td></tr>`}
           <tr><td style="padding:3px 0;color:#555">Concepto</td><td>${esc(m.detalle||m.categoria||"")}</td></tr>
           <tr><td style="padding:3px 0;color:#555">Categoría</td><td>${esc(m.categoria||"")}</td></tr>
           <tr><td style="padding:3px 0;color:#555">Pagado desde</td><td>Caja ${esc(m.caja)} · ${esc($("#rm_for").value)}</td></tr></table>
@@ -2605,6 +2607,14 @@ async function emitirRemito(m,recien){
     const guardar=async()=>{const {id,_por,...rest}=m;const add={remitoA:$("#rm_a").value.trim(),remitoDoc:$("#rm_doc").value.trim(),remitoForma:$("#rm_for").value.trim(),remitoItems:$("#rm_it").value.trim()};
       try{await db.collection("movimientos").doc(id).set({...rest,...add});Object.assign(m,add);return true}catch(e){toast(errMsg(e));return false}};
     $("#rm_save").onclick=async()=>{if(await guardar())toast("Remito guardado")};
+    if($("#rm_edit"))$("#rm_edit").onclick=async()=>{if(await guardar())openMov(m,{volverRemito:true})};
+    if($("#rm_new"))$("#rm_new").onclick=async()=>{if(await guardar())openMov(null,{tipo:"egreso",conRemito:true})};
+    /* mismo pago, número nuevo: no toca el gasto y deja anotado el número anterior */
+    if($("#rm_re"))$("#rm_re").onclick=async()=>{const nuevo=proxRemito();
+      if(!confirm(`El remito N° ${N} pasa a ser el N° ${String(nuevo).padStart(4,"0")}. El gasto no se carga de nuevo. ¿Seguimos?`))return;
+      const prev={remitoNro:m.remitoNro,remitosAnt:m.remitosAnt};
+      Object.assign(m,{remitoNro:nuevo,remitosAnt:[...(m.remitosAnt||[]),nro]});
+      if(await guardar())emitirRemito(m);else Object.assign(m,prev)};
     $("#rm_print").onclick=()=>{const w=document.createElement("div");w.id="printArea";w.innerHTML=$("#remito").innerHTML;imprimirArea(w);guardar()};
   });
 }
