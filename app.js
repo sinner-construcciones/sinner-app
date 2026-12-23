@@ -179,7 +179,7 @@ function saldoObra(o,r){const ad=adicDe(o);if(!o.contratoUsd&&!ad.usd&&!ad.ars)r
 const aUsd=n=>{const b=num(S.cfg.cotizacion);return b?"≈ "+fmtU(Math.round(n/b)):""};
 
 /* ---------- navegación ---------- */
-const VERSION="23/12 12:29";
+const VERSION="23/12 17:43";
 const VIEWS=["tarjetas","usd","fede","portada","inicio","cierre","empresa","sueldos","legajo","clientes","cliente","proveedores","proveedor","contactos","archivos","caja","jornales","bitacora","obras","presupuestos","buscar","encargados","proyeccion","agenda","sec-inicio","sec-dinero","sec-obras","sec-personal","sec-empresa","sec-admin","ms","msd","general","pronto","stock","posibles","posible","fijos","planilla","seguridad"];
 const VIEWS_ENC=["portada","inicio","caja","cierre","jornales","bitacora","agenda","stock"];
 /* "bitacora" = tercerizado: solo carga la bitácora (con fotos) de sus obras y usa la agenda. Para el resto de la app cuenta como encargado */
@@ -262,6 +262,13 @@ function vInicio(){
 }
 function pillTrab(t){return t==="si"?`<span class="pill p-good">Se trabajó</span>`:t==="parcial"?`<span class="pill p-warn">Parcial</span>`:`<span class="pill p-bad">No se trabajó</span>`}
 
+/* quién cargó el movimiento (pedido de Tami 23/12). Sale del usuario que lo guardó. La cuenta general de la empresa se usó para las importaciones: cuenta como Tami */
+function cargadoPor(m){if(!m||!m._por)return "";
+  if(m._por===S.uid&&isEnc())return miNombre()||"vos";
+  const u=(S.perfiles||[]).find(x=>x.id===m._por)||(m._por===S.uid?S.perfil:null);
+  if(!u)return isEnc()?"Administración":"";
+  if(!u.usuario&&/^admin$/i.test(String(u.nombre||"").trim()))return "Tami";
+  const n=String(u.nombre||verUsuario(u)||"").trim();return n==="anatapia"?"Ana":n.charAt(0).toUpperCase()+n.slice(1)}
 function vCaja(){
   const f=S.filt;
   const meses=[...new Set(S.movs.map(m=>(m.fecha||"").slice(0,7)).filter(Boolean).concat(hoy().slice(0,7)))].sort().reverse();
@@ -272,7 +279,7 @@ function vCaja(){
   else if(f.caja!=="Todas")L=L.filter(m=>m.caja===f.caja||m.cajaDestino===f.caja);
   const nrm=x=>String(x||"").toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g,"");
   const qw=nrm(f.cq).split(/\s+/).filter(Boolean);
-  if(qw.length)L=L.filter(m=>{const txt=nrm([m.detalle,m.categoria,obraNombre(m.obra),m.caja,m.cajaDestino,m.rubroPersonal,m.proveedor,fdate(m.fecha),m.monto,fmt(m.monto),m.usd?"usd "+m.usd:""].join(" "));
+  if(qw.length)L=L.filter(m=>{const txt=nrm([m.detalle,m.categoria,obraNombre(m.obra),m.caja,m.cajaDestino,m.rubroPersonal,m.proveedor,fdate(m.fecha),m.monto,fmt(m.monto),m.usd?"usd "+m.usd:"","cargado por "+cargadoPor(m)].join(" "));
     return qw.every(w=>txt.includes(w)||txt.replace(/\./g,"").includes(w.replace(/[.$]/g,"")))});
   L=[...L].sort((a,b)=>(b.fecha||"").localeCompare(a.fecha||"")||(b.creado||0)-(a.creado||0));
   const sel=f.caja!=="Todas"?saldoCaja(f.caja):CAJAS.reduce((a,c)=>a+saldoCaja(c),0);
@@ -289,7 +296,7 @@ function vCaja(){
     const ctTxt=!mv&&(m.cuenta&&m.cuenta!=="Efectivo"||m.cuentaDest&&m.cuentaDest!=="Efectivo")?` · ${esc(m.cuenta&&m.cuenta!=="Efectivo"?m.cuenta:"")}${m.cuentaDest&&m.cuentaDest!=="Efectivo"?" → "+esc(m.cuentaDest):""}`:"";
     const tcTxt=m.pago==="tarjeta"?` · 💳 ${esc(m.tarjeta||"Tarjeta")}${+m.cuotas>1?" en "+m.cuotas+" cuotas":""} (no sale de la caja)`:"";
     const montoTxt=mv?`<span class="note">${fmt(m.monto)}</span>`:m.pago==="tarjeta"?`<span class="note">💳 ${fmt(m.monto)}</span>`:cb?`+ ${fmt(m.monto)}<br><span class="note">− ${fmtU(m.usd)}</span>`:esUsd(m)?`${pase&&cRef==="Todas"?"":sign>0?"+ ":"− "}${fmtU(m.usd)}`:`${pase&&cRef==="Todas"?"":sign>0?"+ ":"− "}${fmt(m.monto)}`;
-    html+=`<button class="item" data-edit-mov="${esc(m.id)}"><span class="t">${t}</span><span class="s">${s}${ctTxt}${tcTxt}</span>
+    html+=`<button class="item" data-edit-mov="${esc(m.id)}"><span class="t">${t}</span><span class="s">${s}${ctTxt}${tcTxt}${cargadoPor(m)?`<br>👤 Cargado por ${esc(cargadoPor(m))}`:""}</span>
       <span class="m" style="color:${cb||pase&&cRef==="Todas"?"var(--muted)":sign>0?"var(--good)":"var(--ink)"}">${montoTxt}</span></button>`;
   }
   const enc=isEnc();
@@ -1201,6 +1208,7 @@ function openMov(m,preset){
   const st={tipo:encIngCaja?"ingreso":m.tipo,enUsd:legacyUsd&&!pasarADolares,mon:esUsd(m)||pasarADolares?"USD":"ARS",pago:m.pago==="tarjeta"?"tarjeta":"caja"};
   const TARJ=(S.cfg.tarjetas&&S.cfg.tarjetas.length?S.cfg.tarjetas:["Bancor Federico"]);
   openSheet(`<form id="fm" style="display:flex;flex-direction:column;gap:12px">${sheetHead(e?"Editar movimiento":"Nuevo movimiento")}
+    ${e&&cargadoPor(m)?`<p class="note" style="margin:0">👤 Cargado por <b>${esc(cargadoPor(m))}</b></p>`:""}
     <div class="seg" id="segTipo">${[["egreso","Salida"],["ingreso","Entrada"],...(isEnc()?[]:[["pase","Pase entre cajas"],["cambio","Cambio US$ → $"],["mover","Entre cuentas"]])].map(([v,l])=>`<button type="button" data-t="${v}" aria-pressed="${st.tipo===v}">${l}</button>`).join("")}</div>
     <div class="seg" id="segPago" style="max-width:340px">${[["caja","Pagado con la caja"],["tarjeta","Con tarjeta de crédito"]].map(([v,l])=>`<button type="button" data-pago="${v}" aria-pressed="${st.pago===v}">${l}</button>`).join("")}</div>
     <div class="two" id="wTarj"><label class="f">Tarjeta<select id="m_tarj" data-lista="tarjetas">${[...new Set([...TARJ,...(m.tarjeta?[m.tarjeta]:[])])].map(t=>`<option ${m.tarjeta===t?"selected":""}>${esc(t)}</option>`).join("")}${optAdd()}</select></label>
@@ -1785,8 +1793,8 @@ function exportMovs(){
   const f=S.filt;let L=S.movs.filter(m=>f.mes==="todo"||(m.fecha||"").startsWith(f.mes));
   if(f.caja!=="Todas")L=L.filter(m=>m.caja===f.caja||m.cajaDestino===f.caja);
   L=[...L].sort((a,b)=>(a.fecha||"").localeCompare(b.fecha||""));
-  saveFile(`caja_${f.caja}_${f.mes}.csv`,[["Fecha","Tipo","Caja","Caja destino","Obra","Categoría","Detalle","Dólares","Cotización","Pesos"],
-    ...L.map(m=>[fdate(m.fecha),m.tipo==="pase"?"Pase":m.tipo==="ingreso"?"Entrada":"Salida",m.caja,m.cajaDestino||"",m.tipo==="pase"?"":obraNombre(m.obra),m.categoria||"",m.detalle||"",m.usd||"",m.cotizacion||"",Math.round(+m.monto||0)])]);
+  saveFile(`caja_${f.caja}_${f.mes}.csv`,[["Fecha","Tipo","Caja","Caja destino","Obra","Categoría","Detalle","Dólares","Cotización","Pesos","Cargado por"],
+    ...L.map(m=>[fdate(m.fecha),m.tipo==="pase"?"Pase":m.tipo==="ingreso"?"Entrada":"Salida",m.caja,m.cajaDestino||"",m.tipo==="pase"?"":obraNombre(m.obra),m.categoria||"",m.detalle||"",m.usd||"",m.cotizacion||"",Math.round(+m.monto||0),cargadoPor(m)])]);
 }
 function exportRes(){
   saveFile(`resultado_obras_${hoy()}.csv`,[["Obra","Estado","Inicio","Fin","Encargado","Contrato US$","Cobrado $","Gastos $","Jornales","Costo jornales $","Resultado $","Días trabajados","Parciales","Días perdidos"],
@@ -2539,7 +2547,7 @@ async function cargarTabla(t){
   if(t==="presupuestos"){S.presMS=S.pres.filter(p=>p.unidad==="suelo");S.pres=S.pres.filter(p=>p.unidad!=="suelo")}
   if(t==="sueldos"){S.liqsPend=S.liqs.filter(l=>String(l.id).startsWith("pend-"));S.liqs=S.liqs.filter(l=>!String(l.id).startsWith("pend-"))}
 }
-async function cargarTodo(){await Promise.all(Object.keys(TABLAS).map(t=>cargarTabla(t)))}
+async function cargarTodo(){await Promise.all([...Object.keys(TABLAS).map(t=>cargarTabla(t)),isEnc()?null:cargarPerfiles()])}
 function safeRender(){if($("#sheetBg").classList.contains("open"))render.dirty=true;else render()}
 function hacerDb(){
   return {collection:c=>({doc:id=>{id=id||(crypto.randomUUID?crypto.randomUUID():Date.now().toString(36)+Math.random().toString(36).slice(2));
