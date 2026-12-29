@@ -2902,13 +2902,50 @@ function compartirLink(){const url=location.origin+location.pathname;const txt="
     $("#lk_wa").onclick=()=>abrirWa(txt+"\n\nEntrá con el usuario y la contraseña que te pasé. Para tenerla como app: abrí el link → en iPhone Compartir → \"Agregar a inicio\"; en Android menú ⋮ → \"Agregar a pantalla de inicio\".","");
     $("#lk_cp").onclick=()=>copiarTxt(url);
     const shb=$("#lk_sh");if(shb)shb.onclick=()=>navigator.share({title:"Sinner Construcciones",text:"App de Sinner Construcciones",url}).catch(()=>{})})}
+/* ---------- buscador arriba del menú (29/12): busca en toda la app mientras se escribe ---------- */
+function menuBuscar(q){const W=norm(q).split(/\s+/).filter(Boolean),G=[];if(!W.length)return "";
+  const ok=P=>{const t=norm(P.filter(x=>x!=null).join(" "));return W.every(w=>t.includes(w)||t.replace(/\./g,"").includes(w.replace(/[.$]/g,"")||w))};
+  const fila=(at,ic,t,sub,m)=>`<button type="button" class="mqR" ${at}><span class="ic" aria-hidden="true">${ic}</span><span class="n"><b>${esc(t)}</b>${sub?`<small>${esc(sub)}</small>`:""}</span>${m?`<span class="m">${m}</span>`:""}</button>`;
+  const add=(t,L,n,f)=>{if(L.length)G.push(`<div class="grp">${t}${L.length>n?` (${L.length})`:""}</div>`+L.slice(0,n).map(f).join(""))};
+  const porF=(a,b)=>(b.fecha||"").localeCompare(a.fecha||"")||(b.creado||0)-(a.creado||0),vis=new Set(),sec=[];
+  for(const [k,ic,t] of menuItems().flatMap(g=>g[1])){if(k.startsWith("sec-"))continue;vis.add(k);if(ok([t]))sec.push([k,ic,t])}
+  if(unidadActual()==="cons")for(const [,,L] of Object.values(SECC))for(const [k,ic,t,sub] of L){if(vis.has(k)||(k[0]==="@"&&k!=="@link"&&!esCreadora()))continue;vis.add(k);if(ok([t,sub]))sec.push([k,ic,t])}
+  const ob=[];for(const o of sortObras(S.obras.filter(o=>!o.id.startsWith("_")))){
+    if(ok([o.nombre,o.cliente,o.encargado,"obra",...(o.adicionales||[]).map(a=>"extra "+a.concepto),...tercDe(o).map(tercNom)]))ob.push([o,"resumen",""]);
+    else for(const [k,,t] of OB_TABS)if(ok([o.nombre,t])&&!W.every(w=>norm(t).includes(w)))ob.push([o,k,t])}
+  add("Obras",ob,6,([o,k,t])=>fila(`data-mqobra="${esc(o.id)}" data-tab="${k}"`,"🏗️",o.nombre+(t?" · "+t:""),[o.encargado,o.estado&&o.estado!=="En curso"?o.estado:""].filter(Boolean).join(" · ")));
+  add("Secciones",sec,5,([k,ic,t])=>fila(`data-secgo="${esc(k)}"`,ic,t));
+  add("Contactos",contactosTodos().filter(c=>ok([c.nombre,c.rubro,c.nota,c.tel,c.per])),5,c=>fila(c.ficha?`data-mqcon="${esc(c.id)}"`:`data-mqcli="${esc(c.id)}"`,"📇",c.nombre,[c.nota||c.rubro,c.tel].filter(Boolean).join(" · ")));
+  add("Empleados",S.emp.filter(x=>ok([x.nombre,"empleado"])),4,x=>fila(`data-mqemp="${esc(x.id)}"`,"👷",x.nombre||""));
+  add("Movimientos",S.movs.filter(m=>ok([m.detalle,m.categoria,m.caja,m.cajaDestino,m.tipo==="ingreso"?"entrada ingreso cobro":m.tipo==="egreso"?"salida gasto egreso pago":m.tipo,m.tipo!=="pase"?obraNombre(m.obra):"",Math.round(+m.monto||0)])).sort(porF),6,m=>fila(`data-edit-mov="${esc(m.id)}"`,m.tipo==="ingreso"?"💰":m.tipo==="egreso"?"💸":"🔁",m.tipo==="pase"?`Pase ${m.caja} → ${m.cajaDestino}`:m.detalle||m.categoria||"Movimiento",fdate(m.fecha)+(m.tipo==="pase"||!m.obra?"":" · "+obraNombre(m.obra)),esUsd(m)?fmtU(m.usd):fmt(m.monto)));
+  add("Presupuestos",S.pres.filter(x=>ok(["presupuesto",x.numero,x.cliente,x.obra,...(x.items||[]).map(i=>i.d)])).sort(porF),4,x=>fila(`data-edit-pres="${esc(x.id)}"`,"📐",`N° ${x.numero} · ${x.cliente||"Sin cliente"}`,x.obra||""));
+  add("Herramientas",S.inv.filter(i=>ok(["herramienta",i.nombre,i.marca,i.serie,i.responsable])),4,i=>fila(`data-edit-inv="${esc(i.id)}"`,"🛠️",i.nombre||"",ubicNombre(i.ubic)));
+  add("Bitácora",S.bit.filter(b=>ok([obraNombre(b.obra),b.motivo,b.detalle,"bitacora"])).sort(porF),4,b=>fila(`data-edit-bit="${esc(b.id)}"`,"📒",obraNombre(b.obra),bitFechaTxt(b)+(b.detalle?" · "+b.detalle:"")));
+  return (G.join("")||`<div class="empty">No encontré nada con “${esc(q.trim())}”.</div>`)+`<button type="button" class="mqR todas" data-mqall>Buscar por fecha y ver todo ›</button>`}
+function pintarMenuRes(){const R=$("#menuRes"),q=(S.menuQ||"").trim();if(!R)return;const D=$("#drawer");
+  D.classList.toggle("busca",!!q);R.innerHTML=menuBuscar(q);if(!q)return;
+  const ir=f=>()=>{S.menuQ="";const i=$("#menuQ");if(i){i.value="";i.blur()}pintarMenuRes();cerrarMenu();f()};
+  bindSeccion(R);R.querySelectorAll("[data-secgo]").forEach(b=>{b.onclick=ir(b.onclick)});
+  R.querySelectorAll("[data-mqobra]").forEach(b=>b.onclick=ir(()=>irObra(b.dataset.mqobra,b.dataset.tab)));
+  const verFicha=h=>{if(location.hash==="#"+h)render();else location.hash=h};
+  R.querySelectorAll("[data-mqcon]").forEach(b=>b.onclick=ir(()=>{S.provSel=b.dataset.mqcon;S.provVolver="contactos";verFicha("proveedor")}));
+  R.querySelectorAll("[data-mqcli]").forEach(b=>b.onclick=ir(()=>{S.cliSel=b.dataset.mqcli;verFicha("cliente")}));
+  R.querySelectorAll("[data-mqemp]").forEach(b=>b.onclick=()=>{cerrarMenu();openEmp(S.emp.find(x=>x.id===b.dataset.mqemp))});
+  bindEdits(R);R.querySelectorAll("[data-edit-mov],[data-edit-bit],[data-edit-inv],[data-edit-pres]").forEach(b=>{const f=b.onclick;b.onclick=()=>{cerrarMenu();f()}});
+  R.querySelector("[data-mqall]").onclick=ir(()=>{S.q={t:q,desde:"",hasta:"",que:"todo"};if(cur()==="buscar")render();else location.hash="buscar"})}
 function pintarMenu(){
   const d=$("#drawer"),v=cur();
+  /* mientras se escribe en el buscador no se rearma el menú: solo se actualizan los resultados */
+  if(document.activeElement&&document.activeElement.id==="menuQ"&&(S.menuQ||"").trim()){pintarMenuRes();return}
   d.innerHTML=`<div class="dh"><b>${esc(S.perfil?.nombre||"Menú")}</b><button type="button" class="btn sm" id="menuClose" aria-label="Cerrar menú">✕</button></div>
-  ${isEnc()?"":`<div style="padding:8px 12px"><select id="unSel" aria-label="Unidad de negocio" style="width:100%;font-weight:700">${Object.entries(UNIDADES).map(([k,[ic,n]])=>`<option value="${k}" ${k===unidadActual()?"selected":""}>${ic} ${esc(n)}</option>`).join("")}</select></div>`}
+  ${isEnc()?"":`<div class="mqBox"><input id="menuQ" type="search" placeholder="🔎 Buscar en la app…" aria-label="Buscar en toda la app" autocomplete="off" value="${esc(S.menuQ||"")}"></div><div id="menuRes"></div>`}
+  <div class="mItems">${isEnc()?"":`<div style="padding:8px 12px"><select id="unSel" aria-label="Unidad de negocio" style="width:100%;font-weight:700">${Object.entries(UNIDADES).map(([k,[ic,n]])=>`<option value="${k}" ${k===unidadActual()?"selected":""}>${ic} ${esc(n)}</option>`).join("")}</select></div>`}
   ${menuItems().map(([g,its])=>`${g?`<div class="grp">${esc(g)}</div>`:""}${its.map(([k,ic,t])=>`<a href="#${k}" ${k===v||k==="sec-"+seccionDe(v)?'aria-current="page"':""}><span class="ic" aria-hidden="true">${ic}</span>${esc(t)}</a>`).join("")}`).join("")}
-  <div class="grp"></div><button type="button" class="it" id="menuOut"><span class="ic" aria-hidden="true">🚪</span>Salir</button><div class="grp" style="text-transform:none">Versión ${VERSION}</div>`;
+  <div class="grp"></div><button type="button" class="it" id="menuOut"><span class="ic" aria-hidden="true">🚪</span>Salir</button><div class="grp" style="text-transform:none">Versión ${VERSION}</div></div>`;
   $("#menuClose").onclick=cerrarMenu;
+  const mq=$("#menuQ");if(mq){let tm;mq.oninput=()=>{S.menuQ=mq.value;clearTimeout(tm);tm=setTimeout(pintarMenuRes,120)};
+    mq.onkeydown=e=>{if(e.key==="Enter"){clearTimeout(tm);S.menuQ=mq.value;pintarMenuRes();const b=$("#menuRes button");if(b)b.click()}else if(e.key==="Escape"&&mq.value){e.stopPropagation();S.menuQ=mq.value="";pintarMenuRes()}};
+    pintarMenuRes()}
   const us=$("#unSel");if(us)us.onchange=()=>{try{localStorage.setItem("sinner_unidad",us.value)}catch(_){}S.unidad=us.value;cerrarMenu();location.hash=UNIDADES[us.value][2];render()};
   d.querySelectorAll("a").forEach(a=>a.onclick=()=>setTimeout(cerrarMenu,0));
   d.querySelectorAll("[data-adm]").forEach(b=>b.addEventListener("click",()=>cerrarMenu()));
