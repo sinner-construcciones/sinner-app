@@ -188,7 +188,7 @@ function saldoObra(o,r){const ad=adicDe(o);if(!o.contratoUsd&&!ad.usd&&!ad.ars)r
 const aUsd=n=>{const b=num(S.cfg.cotizacion);return b?"≈ "+fmtU(Math.round(n/b)):""};
 
 /* ---------- navegación ---------- */
-const VERSION="29/12 14:40";
+const VERSION="29/12 14:41";
 const VIEWS=["tarjetas","usd","fede","portada","inicio","cierre","empresa","sueldos","legajo","clientes","cliente","proveedores","proveedor","contactos","archivos","caja","jornales","bitacora","obras","presupuestos","buscar","encargados","proyeccion","agenda","sec-inicio","sec-dinero","sec-obras","sec-personal","sec-empresa","sec-admin","ms","msd","general","pronto","stock","posibles","posible","fijos","planilla","seguridad"];
 const VIEWS_ENC=["portada","inicio","caja","cierre","jornales","bitacora","agenda","stock"];
 /* "bitacora" = tercerizado: solo carga la bitácora (con fotos) de sus obras y usa la agenda. Para el resto de la app cuenta como encargado */
@@ -436,8 +436,9 @@ function vObras(){
 }
 
 /* ---------- barra de arriba: elegir obra y menú de la obra (29/12) ---------- */
-const OB_TABS=[["resumen","📊","Resumen"],["cobros","💰","Cobros"],["pagos","💸","Pagos"],["extras","➕","Extras"],["mano","👷","Mano de obra"],["terc","🤝","Tercerizados"],["bitacora","📒","Bitácora"],["archivos","📁","Archivos"]];
-const obTab=()=>OB_TABS.some(t=>t[0]===S.legTab)?S.legTab:"resumen";
+const OB_TABS=[["resumen","📊","Resumen"],["cobros","💰","Cobros"],["pagos","💸","Pagos"],["extras","➕","Extras"],["mano","👷","Mano de obra"],["materiales","🧱","Materiales"],["terc","🤝","Tercerizados"],["bitacora","📒","Bitácora"],["archivos","📁","Archivos"]];
+const tabsObra=o=>OB_TABS.filter(t=>t[0]!=="materiales"||!(o&&o.soloMO));  /* las obras de solo mano de obra no controlan materiales */
+const obTab=()=>tabsObra(S.obras.find(x=>x.id===S.legObra)).some(t=>t[0]===S.legTab)?S.legTab:"resumen";
 function irObra(id,tab){S.legObra=id;if(tab)S.legTab=tab;render.lastV=null;if(cur()==="legajo")render();else location.hash="legajo"}
 function pintarObraBar(){const el=$("#obraBar");if(!el)return;
   const v=S.auth==="in"?cur():"",ver=S.auth==="in"&&isAdmin()&&unidadActual()==="cons",enObra=v==="legajo";
@@ -449,7 +450,7 @@ function pintarObraBar(){const el=$("#obraBar");if(!el)return;
   el.dataset.v=v+"|"+(S.legObra||"");
   const o=enObra?S.obras.find(x=>x.id===S.legObra):null,izq=el.querySelector(".obTabs")?.scrollLeft||0;
   el.innerHTML=`<div class="obIn"><button type="button" class="obSel" id="obSel" aria-haspopup="true" aria-expanded="false"><span class="ic" aria-hidden="true">🏗️</span><span class="tx"><small>${o?"Obra":"Obras"}</small><b>${o?esc(o.nombre):"Elegí una obra"}</b></span><span class="fl" aria-hidden="true">▾</span></button>
-    ${o?`<nav class="obTabs" aria-label="Menú de la obra">${OB_TABS.map(([k,ic,t])=>`<button type="button" data-obtab="${k}" ${k===obTab()?'aria-current="page"':""}><span aria-hidden="true">${ic}</span>${t}</button>`).join("")}</nav>`:""}</div>`;
+    ${o?`<nav class="obTabs" aria-label="Menú de la obra">${tabsObra(o).map(([k,ic,t])=>`<button type="button" data-obtab="${k}" ${k===obTab()?'aria-current="page"':""}><span aria-hidden="true">${ic}</span>${t}</button>`).join("")}</nav>`:""}</div>`;
   $("#obSel").onclick=()=>el.querySelector(".obPanel")?cerrarObPanel():abrirObPanel();
   el.querySelectorAll("[data-obtab]").forEach(b=>b.onclick=()=>irObra(S.legObra,b.dataset.obtab));
   const nv=el.querySelector(".obTabs"),ac=nv&&nv.querySelector("[aria-current]");
@@ -1214,7 +1215,7 @@ function wireCommon(sh,coll,id,after){
   sh.querySelector("[data-close]").onclick=closeSheet;
   const d=sh.querySelector("[data-del]");
   if(d)d.onclick=async()=>{if(!d.dataset.sure){d.dataset.sure=1;d.textContent="Tocá de nuevo para borrar";return}
-    try{await db.collection(coll).doc(id).delete();closeSheet();toast("Borrado")}catch(e){toast(errMsg(e))}};
+    try{const stk=coll==="movimientos"&&!isEnc()?stkDeMov(id):[];await db.collection(coll).doc(id).delete();for(const x of stk)await db.collection("stock").doc(x.id).delete();closeSheet();toast("Borrado")}catch(e){toast(errMsg(e))}};
 }
 function errMsg(e){return e&&e.code==="quota_exceeded"?"La base de datos está llena: hay que borrar registros viejos.":e&&e.code==="invalid_argument"?"No tenés permiso para guardar en esta app.":"No se pudo guardar. Probá de nuevo."}
 /* ---------- aviso "Cargando…": tapa la pantalla para que no se toque dos veces ---------- */
@@ -1295,7 +1296,7 @@ function openMov(m,preset){
     <div class="card" id="wSue" style="display:none;margin:0;flex-direction:column;gap:8px;border-color:var(--accent);background:var(--accent-soft)"></div>
     <label class="f" id="wVeh">Vehículo<select id="m_veh"><option value="">—</option>${vehs().map(v=>`<option value="${esc(v.id)}" ${m.vehiculo===v.id?"selected":""}>${esc(v.nombre)}${v.patente?" · "+esc(v.patente):""}</option>`).join("")}</select></label>
     ${S.prov.length||!isEnc()?`<label class="f" id="wProv">¿A quién se le pagó? <span class="note">(contacto o proveedor, opcional)</span><select id="m_prov" data-lista="prov"><option value="">—</option>${[...S.prov].sort((a,b)=>a.nombre.localeCompare(b.nombre)).map(p=>`<option value="${esc(p.id)}" ${m.proveedorId===p.id?"selected":""}>${esc(p.nombre)}${p.rubro?" · "+esc(p.rubro):""}</option>`).join("")}${optAdd().replace("Agregar otro","Contacto nuevo")}</select></label>`:""}
-    ${isEnc()?"":`<div id="wStock" class="card" style="margin:0;display:none;flex-direction:column;gap:6px"><label style="display:flex;gap:8px;align-items:center;font-weight:600"><input type="checkbox" id="m_stk"> 📦 Sumar al stock de la obra</label><div id="m_stkRows" style="display:none;flex-direction:column;gap:6px"></div><button type="button" class="btn sm" id="m_stkAdd" style="display:none;align-self:flex-start">+ Otro material</button></div>`}
+    ${isEnc()?"":`<div id="wStock" class="card" style="margin:0;display:none;flex-direction:column;gap:6px">${e&&stkDeMov(m.id).length?`<span><b>📦 Ya descontado:</b> ${stkDeMov(m.id).map(x=>`${esc(x.material)} ${cantU(+x.cant,x.unidad)}`).join(" · ")}</span><button type="button" class="btn sm" id="m_stkEd" style="align-self:flex-start">Corregir cantidades</button></div>`:`<label style="display:flex;gap:8px;align-items:center;font-weight:600"><input type="checkbox" id="m_stk"> <span id="m_stkT">📦 Sumar al stock de la obra</span></label><div id="m_stkRows" style="display:none;flex-direction:column;gap:6px"></div><button type="button" class="btn sm" id="m_stkAdd" style="display:none;align-self:flex-start">+ Otro material</button></div>`}`}
     <label class="f">Detalle<input id="m_det" value="${esc(m.detalle||"")}" placeholder="Ej: 20 bolsas de cemento – Corralón"></label>
     ${!e?`<label class="row" id="wRem" style="font-size:14px;font-weight:600;gap:6px"><input type="checkbox" id="m_rem" ${m.conRemito?"checked":""}> 📄 Generar remito de pago al guardar</label>`:""}
     ${e&&m.tipo==="egreso"?`<button type="button" class="btn" id="m_remb">📄 ${m.remitoNro?"Ver remito N° "+String(m.remitoNro).padStart(4,"0"):"Emitir remito de pago"}</button>`:""}
@@ -1399,7 +1400,7 @@ function openMov(m,preset){
       $("#m_cotInfo").innerHTML=st.enUsd&&u&&c?`Entran <b>${fmt(u*c)}</b> en pesos.`:"Poné los dólares y a cuánto te tomaron cada uno, o directamente los pesos que te dieron en “Monto”."};
     const calc=()=>{if(st.enUsd){const v=num($("#m_usd").value)*num($("#m_cot").value);$("#m_monto").value=v?Math.round(v*100)/100:""}info()};
     const desdePesos=()=>{if(st.enUsd){const u=num($("#m_usd").value),p=num($("#m_monto").value);if(u&&p)$("#m_cot").value=Math.round(p/u*100)/100}info()};
-    $("#m_usd").oninput=calc;$("#m_cot").oninput=calc;$("#m_monto").addEventListener("input",desdePesos);upd();info();stockFormInit();
+    $("#m_usd").oninput=calc;$("#m_cot").oninput=calc;$("#m_monto").addEventListener("input",desdePesos);upd();info();stockFormInit(m,e);
     $("#fm").onsubmit=async ev=>{ev.preventDefault();
       const usdMode=!["cambio","mover"].includes(st.tipo)&&st.mon==="USD"&&!isEnc(),ux=num($("#m_usdx").value);
       let monto=num($("#m_monto").value);
@@ -1454,8 +1455,10 @@ function openMov(m,preset){
       if(!e&&!sueF&&!confirmarDuplicado(d,null))return;
       const nid=await save("movimientos",m.id,d);
       if(nid&&sueF){sueF.movId=typeof nid==="string"?nid:null;sueF.pagadoFecha=d.fecha;plCalc(sueF);await plPersist(sueP,true);if(S.pl&&S.pl.id===sueP.id)S.pl=null}
+      if(nid&&e&&!isEnc()&&(d.obra!==m.obra||d.fecha!==m.fecha)&&stkDeMov(m.id).length)try{  /* si cambia de obra, lo descontado se va con el gasto */
+        const ob=d.obra&&!d.obra.startsWith("_")?d.obra:"_empresa";for(const {id:sid,_por,...x} of stkDeMov(m.id))await db.collection("stock").doc(sid).set({...x,obra:ob,fecha:d.fecha})}catch(_){toast("El gasto se guardó, pero sus materiales quedaron en la obra anterior")}
       if(nid&&stkRows.length){const mid=typeof nid==="string"?nid:m.id;const ob=d.obra&&!d.obra.startsWith("_")?d.obra:"_empresa";
-        try{for(const [i,x] of stkRows.entries())await db.collection("stock").doc("st"+Date.now()+"_"+i).set({obra:ob,material:x.material,unidad:x.unidad,cant:x.cant,tipo:"compra",fecha:d.fecha,movId:mid,nota:d.detalle||"",porNombre:(S.perfil&&S.perfil.nombre)||"",creado:Date.now()});toast("Sumado al stock")}catch(e){toast("El gasto se guardó, pero no se pudo sumar al stock: "+errMsg(e))}}
+        try{for(const [i,x] of stkRows.entries())await db.collection("stock").doc("st"+Date.now()+"_"+i).set({obra:ob,material:x.material,unidad:x.unidad,cant:x.cant,tipo:"compra",fecha:d.fecha,movId:mid,nota:d.detalle||"",porNombre:(S.perfil&&S.perfil.nombre)||"",creado:Date.now()});toast("Materiales descontados")}catch(e){toast("El gasto se guardó, pero no se pudo sumar al stock: "+errMsg(e))}}
       if(nid&&d.tipo==="mover"){const cid=m.comisionMovId||"";const ref=db.collection("movimientos").doc(cid||undefined);
         if(d.comision>0){await ref.set({fecha:d.fecha,tipo:"egreso",caja:d.caja,cuenta:d.cuentaDe,monto:d.comision,obra:"_empresa",categoria:"Comisiones bancarias",detalle:`Comisión por pasar ${fmt(d.monto)} de ${d.cuentaDe} a ${d.cuentaA}`,creado:Date.now()});
           const mid=typeof nid==="string"?nid:m.id;if(!cid)await db.collection("movimientos").doc(mid).set({...d,comisionMovId:ref.id})}
@@ -1589,7 +1592,8 @@ function openObra(o,preset){
       <div id="o_encs" style="display:flex;flex-wrap:wrap;gap:8px"><span class="note" style="font-weight:400">Cargando encargados…</span></div>
       <button type="button" class="btn sm" id="o_encNew" style="align-self:flex-start">+ Nuevo encargado</button>
       <div id="o_encPanel" class="card" style="display:none;flex-direction:column;gap:8px;border-color:var(--gold);font-weight:400"></div></div>
-    <div class="two"><label class="f">Estado<select id="o_est">${["En curso","Por comenzar","Terminada"].map(x=>`<option ${o.estado===x?"selected":""}>${x}</option>`).join("")}</select></label></div>
+    <div class="two"><label class="f">Estado<select id="o_est">${["En curso","Por comenzar","Terminada"].map(x=>`<option ${o.estado===x?"selected":""}>${x}</option>`).join("")}</select></label>
+    <label class="f">¿Qué incluye?<select id="o_solomo"><option value="">Materiales y mano de obra</option><option value="1" ${o.soloMO?"selected":""}>Solo mano de obra</option></select></label></div>
     <div class="two"><label class="f">Fecha de inicio<input type="date" id="o_ini" value="${esc(o.fechaInicio||"")}"></label><label class="f">Fecha de fin<input type="date" id="o_fin" value="${esc(o.fechaFin||"")}"></label></div>
     <div class="two"><label class="f">Cotización inicial (contrato)<span class="row" style="gap:6px"><select id="o_cmon" style="width:90px"><option value="USD" ${!esContratoArs(o)?"selected":""}>US$</option><option value="ARS" ${esContratoArs(o)?"selected":""}>$</option></select><input id="o_usd" inputmode="decimal" value="${o.contratoUsd||""}" placeholder="Sin puntos" style="flex:1"></span></label>
     <label class="f">Cliente<select id="o_cli" data-lista="cli"><option value="">Sin cliente</option>${[...S.cli].filter(c=>!esPosible(c)||c.id===o.clienteId).sort((a,b)=>a.nombre.localeCompare(b.nombre)).map(c=>`<option value="${esc(c.id)}" ${o.clienteId===c.id?"selected":""}>${esc(c.nombre)}</option>`).join("")}${o.cliente&&!S.cli.some(c=>c.id===o.clienteId)?`<option value="txt:${esc(o.cliente)}" selected>${esc(o.cliente)} (sin ficha)</option>`:""}${optAdd().replace("Agregar otro","Cliente nuevo")}</select></label></div>
@@ -1627,7 +1631,7 @@ function openObra(o,preset){
       const nuevosAprob=adics.filter(a=>a.estado==="aprobado"&&((o.adicionales||[]).find(x=>x.id===a.id)||{}).estado!=="aprobado");
       const {id:_oid,_por:_opor,...oPrev}=o;
       if(await save("obras",o.id,{...oPrev,adicionales:adics,...(()=>{const L=(S.perfiles||[]);if(!S.perfiles)return o.encargados?{encargados:o.encargados,encargado:o.encargado||""}:{encargado:o.encargado||""};
-        const ids=[...selEnc].filter(id=>L.some(u=>u.id===id));return {encargados:ids,encargado:ids.map(id=>{const u=L.find(x=>x.id===id);return u.nombre||verUsuario(u)}).join(", ")}})(),nombre:n,estado:$("#o_est").value,fechaInicio:$("#o_ini").value,fechaFin:fin,contratoUsd:num($("#o_usd").value)||0,contratoMoneda:$("#o_cmon").value,...(()=>{const v=$("#o_cli").value;if(!v)return {cliente:"",clienteId:""};if(v.startsWith("txt:"))return {cliente:v.slice(4),clienteId:""};const c=S.cli.find(x=>x.id===v);return {cliente:c?c.nombre:"",clienteId:v}})(),notas:$("#o_not").value.trim(),creado:o.creado})){closeSheet();toast($("#o_est").value==="Terminada"&&o.estado!=="Terminada"?"Obra terminada: quedó en el Histórico":"Obra guardada");
+        const ids=[...selEnc].filter(id=>L.some(u=>u.id===id));return {encargados:ids,encargado:ids.map(id=>{const u=L.find(x=>x.id===id);return u.nombre||verUsuario(u)}).join(", ")}})(),nombre:n,soloMO:!!$("#o_solomo").value,estado:$("#o_est").value,fechaInicio:$("#o_ini").value,fechaFin:fin,contratoUsd:num($("#o_usd").value)||0,contratoMoneda:$("#o_cmon").value,...(()=>{const v=$("#o_cli").value;if(!v)return {cliente:"",clienteId:""};if(v.startsWith("txt:"))return {cliente:v.slice(4),clienteId:""};const c=S.cli.find(x=>x.id===v);return {cliente:c?c.nombre:"",clienteId:v}})(),notas:$("#o_not").value.trim(),creado:o.creado})){closeSheet();toast($("#o_est").value==="Terminada"&&o.estado!=="Terminada"?"Obra terminada: quedó en el Histórico":"Obra guardada");
         if(e&&nuevosAprob.length&&isAdmin()&&confirm(`Se aprobó ${nuevosAprob.length===1?"un extra":nuevosAprob.length+" extras"}. ¿Querés agendar el cobro en la proyección de pagos?`)){const a=nuevosAprob[0];setTimeout(()=>openItemProy(null,{tipo:"ingreso",obra:o.id,concepto:"Extra: "+a.concepto,rubro:"Pago de cliente",moneda:a.moneda,monto:a.monto,fecha:hoy()}),150)}}};
   });
 }
@@ -2302,6 +2306,7 @@ function vLegajo(){
     ${MO.semanas.map(w=>`<details class="grpd"><summary><span>${w.tipo==="mov"?"Pagos cargados en caja":`Sáb ${esc(fdate(addDias(finSemana(w.hasta),-7)))} al sáb ${esc(fdate(finSemana(w.hasta)))}`} ${w.tipo==="estimado"?`<span class="pill p-warn">ESTIMADO</span>`:w.tipo==="real"?`<span class="pill p-acc">pagado</span>`:""}</span><b style="white-space:nowrap">${fmt(w.monto)}</b></summary><div class="list">${w.per.map(x=>`<div class="item" style="cursor:default"><span class="t">${esc(x.nombre)}</span><span class="m">${fmt(x.monto)}</span></div>`).join("")}</div></details>`).join("")}
     ${r.cantG?`<details class="grpd"><summary><span>🛡️ De esto, garantías <span class="note">(${r.cantG} jornales)</span></span><b>${fmt(r.costoG)}</b></summary><div class="list">${S.jorn.filter(x=>x.obra===o.id&&x.garantia).sort((a,b)=>b.fecha.localeCompare(a.fecha)).map(x=>`<div class="item" style="cursor:default"><span class="t">${fdate(x.fecha)} · ${+x.cantidad} jornal${+x.cantidad===1?"":"es"}</span><span class="s">${esc(x.nota||"")}</span><span class="m">${fmt((+x.cantidad||0)*(+x.costoUnit||S.cfg.costoJornal))}</span></div>`).join("")}</div></details>`:""}
     ${!MO.semanas.length?`<div class="empty">Todavía no hay mano de obra para esta obra.</div>`:""}</section>`;
+  if(tab==="materiales")return matHtml(o);
   if(tab==="terc")return cab("Tercerizados")+tercHtml(o);
   if(tab==="archivos")return cab("Archivos")+archivosHtml(o.id,LEG_CATS,"Archivos de la obra","en esta obra");
   if(tab==="bitacora")return cab("Bitácora",`<button class="btn sm" data-obbit>Ver por mes</button><button class="btn pri sm" data-bit-new="${esc(o.id)}">+ Registro de hoy</button>`)+
@@ -2337,7 +2342,7 @@ function bindLegajo(){
   document.querySelectorAll("[data-pobra]").forEach(x=>x.onclick=()=>openItemProy(null,{tipo:x.dataset.pobra,obra:o.id}));
   document.querySelectorAll("#view [data-ped]").forEach(x=>x.onclick=()=>openItemProy(proy().items.find(i=>i.id===x.dataset.ped)));
   const s=$("#legSrch");if(s)s.onclick=()=>{S.q={t:o.nombre,desde:"",hasta:"",que:"movs"};location.hash="buscar"};
-  bindArchivos(o.id,LEG_CATS);bindTerc(o);
+  bindArchivos(o.id,LEG_CATS);bindTerc(o);bindMat(o);
 }
 
 /* ---------- clientes ---------- */
@@ -2923,7 +2928,7 @@ function menuBuscar(q){const W=norm(q).split(/\s+/).filter(Boolean),G=[];if(!W.l
   if(unidadActual()==="cons")for(const [,,L] of Object.values(SECC))for(const [k,ic,t,sub] of L){if(vis.has(k)||(k[0]==="@"&&k!=="@link"&&!esCreadora()))continue;vis.add(k);if(ok([t,sub]))sec.push([k,ic,t])}
   const ob=[];for(const o of sortObras(S.obras.filter(o=>!o.id.startsWith("_")))){
     if(ok([o.nombre,o.cliente,o.encargado,"obra",...(o.adicionales||[]).map(a=>"extra "+a.concepto),...tercDe(o).map(tercNom)]))ob.push([o,"resumen",""]);
-    else for(const [k,,t] of OB_TABS)if(ok([o.nombre,t])&&!W.every(w=>norm(t).includes(w)))ob.push([o,k,t])}
+    else for(const [k,,t] of tabsObra(o))if(ok([o.nombre,t])&&!W.every(w=>norm(t).includes(w)))ob.push([o,k,t])}
   add("Obras",ob,6,([o,k,t])=>fila(`data-mqobra="${esc(o.id)}" data-tab="${k}"`,"🏗️",o.nombre+(t?" · "+t:""),[o.encargado,o.estado&&o.estado!=="En curso"?o.estado:""].filter(Boolean).join(" · ")));
   add("Secciones",sec,5,([k,ic,t])=>fila(`data-secgo="${esc(k)}"`,ic,t));
   add("Contactos",contactosTodos().filter(c=>ok([c.nombre,c.rubro,c.nota,c.tel,c.per])),5,c=>fila(c.ficha?`data-mqcon="${esc(c.id)}"`:`data-mqcli="${esc(c.id)}"`,"📇",c.nombre,[c.nota||c.rubro,c.tel].filter(Boolean).join(" · ")));
@@ -4911,6 +4916,149 @@ function openStockMov(tipo,obra,mat,uni){
         else await db.collection("stock").doc(id).set({...base,obra,cant:tipo==="uso"?-c:c,tipo});
         closeSheet();toast("Stock actualizado")}catch(e){toast(errMsg(e))}};
   })}
+/* ---------- materiales presupuestados por obra (29/12): lo que se cotizó contra lo que se fue comprando ----------
+   obra.matPres=[{id,material,unidad,cant,alias:[clave|unidad],sobro}] · obra.matNo=[ids de gastos que no llevan materiales] · obra.soloMO=true: la obra no lleva materiales nuestros
+   lo comprado son las filas de stock de esa obra (compra, entrada y pases); movId dice de qué factura salió */
+const matKey=s=>nrmTxt(s).split(" ").filter(w=>!["de","del","la","el","para","x"].includes(w)).map(w=>w.length>3&&!/\d/.test(w)?w.replace(/s$/,"").replace(/e$/,""):w).join(" ");
+const matKU=(m,u)=>matKey(m)+"|"+(u||"");
+const matItemDe=(L,m,u)=>L.find(x=>matKU(x.material,x.unidad)===matKU(m,u))||L.find(x=>(x.alias||[]).includes(matKU(m,u)));
+const stkDeMov=id=>id?(S.stock||[]).filter(e=>e.movId===id&&e.grupo!=="seg"):[];
+function matComprasObra(id){const M=new Set(S.movs.map(m=>m.id));return (S.stock||[]).filter(e=>e.obra===id&&e.grupo!=="seg"&&["compra","entrada","pase"].includes(e.tipo)&&(!e.movId||M.has(e.movId)))}
+function matComp(o){
+  const L=o.matPres||[],F=L.map(x=>({...x,cant:+x.cant||0,comp:0,rows:[]})),otros=new Map();
+  for(const e of matComprasObra(o.id)){let f=matItemDe(F,e.material,e.unidad);
+    if(!f){const k=matKU(e.material,e.unidad);f=otros.get(k);if(!f)otros.set(k,f={material:e.material,unidad:e.unidad||"",comp:0,rows:[]})}
+    f.comp+=+e.cant||0;f.rows.push(e)}
+  for(const f of F){f.comp=m2(f.comp);f.queda=m2(f.cant-f.comp);f.cerrado=f.sobro!=null||o.estado==="Terminada";f.uso=m2(f.comp-(+f.sobro||0));f.dif=m2(f.uso-f.cant)}
+  return {F,otros:[...otros.values()].filter(f=>Math.abs(f.comp)>0.0001).map(f=>({...f,comp:m2(f.comp)}))}}
+function matPendientes(o){const con=new Set((S.stock||[]).map(e=>e.movId).filter(Boolean)),no=new Set(o.matNo||[]);
+  return S.movs.filter(m=>m.obra===o.id&&m.tipo==="egreso"&&m.categoria==="Materiales"&&!m.terc&&!con.has(m.id)&&!no.has(m.id)).sort((a,b)=>(b.fecha||"").localeCompare(a.fecha||"")||(b.creado||0)-(a.creado||0))}
+const guardarObraMat=(o,campos)=>{const {id,_por,...r}=S.obras.find(x=>x.id===o.id)||o;return save("obras",id,{...r,...campos})};
+/* "20 cementos y 2 mallas" → cantidades de los materiales de la lista de la obra */
+function matDeTexto(t,L){
+  const T=nrmTxt(t).split(" "),K=T.map(matKey),U=new Set(["bolsa","bsa","unidad","u","barra","rollo","paquete","placa","lata","kg","litro","lt","m3","m2","metro","mt","m"].map(matKey)),n=w=>{const x=/^x?([1-9]\d{0,3})$/.exec(w||"");return x?+x[1]:0},out=[],usado=new Set();
+  const cab=x=>matKey(x.material).split(" ")[0];
+  for(const x of [...L].sort((a,b)=>matKey(b.material).length-matKey(a.material).length)){const P=matKey(x.material).split(" ");if(!P[0]||/^\d/.test(P[0]))continue;
+    if(!P.every(p=>K.includes(p))&&L.filter(y=>cab(y)===P[0]).length>1)continue;
+    const i=K.findIndex((k,j)=>k===P[0]&&!usado.has(j));if(i<0)continue;
+    let c=0;for(let j=i-1;j>=0&&j>=i-3;j--){if(n(T[j])){c=n(T[j]);break}if(K[j]&&!U.has(K[j]))break}
+    if(!c)c=n(T[i+1]);if(!c)continue;
+    usado.add(i);out.push({material:x.material,unidad:x.unidad,cant:c})}
+  return out}
+/* pegar una lista: "100 bolsas de cemento", "Cemento: 100 bolsas" o columnas copiadas de una planilla */
+const UNI_TXT={bolsas:["bolsa","bolsas","bsa","bsas"],unidades:["unidad","unidades","u","un","uni"],barras:["barra","barras"],"m³":["m3","m³"],"m²":["m2","m²"],metros:["metro","metros","m","mt","mts","ml"],kg:["kg","kgs","kilo","kilos"],litros:["l","lt","lts","litro","litros"],rollos:["rollo","rollos"],paquetes:["paquete","paquetes"],placas:["placa","placas"],latas:["lata","latas"]};
+const uniDeTxt=s=>{const t=String(s||"").trim().toLowerCase().replace(/\.$/,"");const e=Object.entries(UNI_TXT).find(([,L])=>L.includes(t));return e?e[0]:""};
+function matDeLista(txt){const out=[],mal=[];
+  for(const l0 of String(txt||"").split(/\r?\n/)){const l=l0.replace(/^[\s•*\-–]+/,"").trim();if(!l)continue;let x=null;const C=l.split(/\t|;/).map(s=>s.trim());
+    const esN=s=>/^\d[\d.,]*$/.test(s);
+    if(C.length>1){const iM=C.findIndex(c=>c&&!esN(c)&&!uniDeTxt(c)),iC=C.findIndex(esN);if(iM>=0&&iC>=0)x={material:C[iM],cant:num(C[iC]),unidad:uniDeTxt(C[iC+1])||C.map(uniDeTxt).find(Boolean)||""}}
+    else{let r=/^(\d[\d.,]*)\s*(m[23²³](?=\s|$)|[^\s\d]+\.?)?\s*(.*)$/i.exec(l);
+      if(r){const u=["placas","barras","latas","rollos","paquetes"].includes(uniDeTxt(r[2]))&&!/^de\s/i.test(r[3])?"":uniDeTxt(r[2]);x={cant:num(r[1]),unidad:u,material:(u?r[3]:((r[2]||"")+" "+r[3])).replace(/^\s*de\s+/i,"").trim()}}
+      else if((r=/^(.*?)[\s:,x–-]+(\d[\d.,]*)\s*(\S+)?$/i.exec(l))&&(!r[3]||uniDeTxt(r[3])))x={material:r[1].trim(),cant:num(r[2]),unidad:uniDeTxt(r[3])}}
+    if(x&&x.material&&x.cant)out.push({...x,material:x.material.charAt(0).toUpperCase()+x.material.slice(1),unidad:x.unidad||"unidades"});else mal.push(l)}
+  return {out,mal}}
+const cantU=(c,u)=>`${fmtCant(c)} ${esc(u||"")}`;
+function matHtml(o){
+  if(S.sinStock)return `<div class="card">Falta activar el stock en la base de datos.</div>`;
+  const L=o.matPres||[],{F,otros}=matComp(o),P=matPendientes(o),chico=t=>`<p class="note" style="margin:2px 0 0">${t}</p>`;
+  const cab=`<div class="row between"><h2>Materiales</h2><div class="row">${L.length?`<button class="btn sm" data-mat-lista>Editar lista</button>`:""}<button class="btn pri sm" data-mat-fac>+ Factura</button></div></div>`;
+  if(!L.length)return cab+`<section class="card" style="display:flex;flex-direction:column;gap:10px;border-color:var(--gold)"><h3>Todavía no está la lista de lo que se presupuestó</h3>
+    <p class="note" style="margin:0">Cargá los materiales y las cantidades que cotizaste para esta obra. Cada factura los va descontando.</p>
+    <div class="row" style="gap:8px;flex-wrap:wrap"><button class="btn pri" data-mat-lista>Cargar la lista</button><button class="btn" data-mat-solomo>Es solo mano de obra</button></div></section>`;
+  const mas=F.filter(f=>f.queda<0),cot=F.filter(f=>f.cerrado&&Math.abs(f.dif)>0.0001),fila=f=>{const pct=f.cant?Math.min(100,f.comp/f.cant*100):100,pasa=f.queda<0;
+    const est=f.cerrado?(f.dif>0?`<b class="neg">Faltó cotizar ${cantU(f.dif,f.unidad)}</b>`:f.dif<0?`<b style="color:var(--warn)">Se cotizó de más: ${cantU(-f.dif,f.unidad)}</b>`:`<b class="pos">Justo lo cotizado</b>`)
+      :pasa?`<b class="neg">Te pasaste ${cantU(-f.queda,f.unidad)}</b>`:f.queda===0?`<b class="pos">Se compró todo</b>`:`<b>Quedan ${cantU(f.queda,f.unidad)}</b>`;
+    return `<button type="button" class="matF" data-mat-item="${esc(f.id)}"><span class="matN"><b>${esc(f.material)}</b><span>${est}</span></span>
+      <span class="barra"><i style="width:${pct}%;background:${pasa?"var(--bad)":"var(--good)"}"></i></span>
+      <span class="matN note"><span>Comprado ${fmtCant(f.comp)} de ${cantU(f.cant,f.unidad)}</span>${f.sobro!=null?`<span>Sobraron ${fmtCant(+f.sobro)}</span>`:""}</span></button>`};
+  return cab+`${mas.length?`<div class="banner">Ya compraste más de lo presupuestado en: ${mas.map(f=>esc(f.material)).join(", ")}.</div>`:""}
+  <section class="card" style="padding:0;overflow:hidden"><div style="padding:14px 16px 8px"><h3>Presupuestado y comprado</h3>${chico("Tocá un material para ver sus facturas o anotar cuánto sobró.")}</div>${F.map(fila).join("")}</section>
+  ${cot.length?`<section class="card" style="border-color:var(--gold)"><h3>Para la próxima cotización</h3><ul class="matCot">${cot.map(f=>`<li><b>${esc(f.material)}:</b> cotizaste ${cantU(f.cant,f.unidad)} y se usaron ${fmtCant(f.uso)}. ${f.dif>0?`Cotizá ${fmtCant(f.dif)} más.`:`Podés cotizar ${fmtCant(-f.dif)} menos.`}</li>`).join("")}</ul></section>`:""}
+  ${otros.length?`<section class="card"><h3>Comprado que no estaba en la lista (${otros.length})</h3><div class="list" style="margin-top:8px">${otros.map((f,i)=>`<button type="button" class="item" data-mat-otro="${i}"><span class="t">${esc(f.material)}</span><span class="s">Tocá para sumarlo a la lista o unirlo a otro material</span><span class="m">${cantU(f.comp,f.unidad)}</span></button>`).join("")}</div></section>`:""}
+  ${P.length?(()=>{const T=P.map(m=>[m,matDeTexto(m.detalle,L)]),R=T.filter(x=>x[1].length),V=S.filt.matP===o.id?T:T.slice(0,6);return `<section class="card"><h3>Facturas sin descontar (${P.length})</h3>${chico("Son gastos de materiales de esta obra que todavía no dicen qué se compró.")}
+    ${R.length?`<button type="button" class="btn pri sm" data-mat-auto style="margin-top:8px">Descontar ${R.length} que ya se entienden por el detalle</button>`:""}
+    <div class="list" style="margin-top:8px">${V.map(([m])=>`<div class="item matP"><span class="t">${esc(m.detalle||"Materiales")}</span><span class="s">${esc(fdate(m.fecha))} · Caja ${esc(m.caja)} · ${fmt(valorPesos(m))}</span><span class="row matB"><button type="button" class="btn sm" data-mat-desc="${esc(m.id)}">Descontar</button><button type="button" class="btn sm" data-mat-no="${esc(m.id)}">No lleva</button></span></div>`).join("")}</div>
+    ${V.length<T.length?`<button type="button" class="btn sm" data-mat-todas style="margin-top:8px">Ver las ${T.length}</button>`:""}</section>`})():""}`}
+function bindMat(o){const q=(s,f)=>document.querySelectorAll("#view "+s).forEach(b=>b.onclick=()=>f(b));
+  q("[data-mat-lista]",()=>openMatLista(o));q("[data-mat-solomo]",async()=>{if(await guardarObraMat(o,{soloMO:true})){S.legTab="resumen";render();toast("Listo: esta obra no controla materiales. Se cambia en “Editar datos de la obra”.")}});
+  q("[data-mat-fac]",()=>openMov(null,{tipo:"egreso",obra:o.id,categoria:"Materiales"}));
+  q("[data-mat-item]",b=>openMatItem(o,b.dataset.matItem));q("[data-mat-otro]",b=>openMatOtro(o,matComp(o).otros[+b.dataset.matOtro]));
+  q("[data-mat-desc]",b=>openMatFac(S.movs.find(m=>m.id===b.dataset.matDesc)));
+  q("[data-mat-no]",async b=>{const x=S.obras.find(y=>y.id===o.id)||o;b.disabled=true;await guardarObraMat(o,{matNo:[...new Set([...(x.matNo||[]),b.dataset.matNo])]})});
+  q("[data-mat-todas]",()=>{S.filt.matP=o.id;render()});q("[data-mat-auto]",()=>openMatAuto(o))}
+const matUniSel=(u,at)=>`<select ${at} data-lista="uniStk" data-titulo="Unidad" aria-label="Unidad">${[...new Set([...lx("uniStk",UNI_STK),...(u?[u]:[])])].map(x=>`<option ${x===(u||"bolsas")?"selected":""}>${esc(x)}</option>`).join("")}${optAdd()}</select>`;
+/* renglones material + cantidad + unidad; los usan la lista presupuestada y las facturas */
+function matRenglones(box,dl,L){const add=(x,foco)=>{x=x||{};const d=document.createElement("div");d.className="matR";d.dataset.mr=x.id||"";
+    d.innerHTML=`<input data-k="mat" ${dl?`list="${dl}"`:""} value="${esc(x.material||"")}" placeholder="Material" aria-label="Material"><input data-k="cant" inputmode="decimal" value="${x.cant!=null?esc(String(x.cant).replace(".",",")):""}" placeholder="Cant." aria-label="Cantidad">${matUniSel(x.unidad,'data-k="uni"')}<button type="button" class="btn sm" data-mx aria-label="Quitar">✕</button>`;
+    d.querySelector("[data-mx]").onclick=()=>d.remove();
+    if(L)d.querySelector("[data-k=mat]").addEventListener("change",ev=>{const i=L.find(y=>matKey(y.material)===matKey(ev.target.value));if(i)matPonUni(d.querySelector("[data-k=uni]"),i.unidad)});
+    box.appendChild(d);if(foco)d.querySelector("input").focus();return d};
+  return {add,leer:()=>[...box.querySelectorAll("[data-mr]")].map(d=>({id:d.dataset.mr,material:d.querySelector("[data-k=mat]").value.trim(),cant:num(d.querySelector("[data-k=cant]").value),hay:!!d.querySelector("[data-k=cant]").value.trim(),unidad:d.querySelector("[data-k=uni]").value}))}}
+function matPonUni(s,u){if(!s||!u)return;if(![...s.options].some(o=>o.value===u))s.insertBefore(new Option(u,u),s.firstChild);s.value=u;s.dataset.prev=u}
+const matDatalist=(id,L)=>`<datalist id="${id}">${[...new Map([...L.map(x=>x.material),...(S.stock||[]).filter(e=>e.grupo!=="seg").map(e=>e.material)].map(m=>[matKey(m),m]).reverse())].reverse().map(([,m])=>`<option value="${esc(m)}">`).join("")}</datalist>`;
+function openMatLista(o){const L=o.matPres||[];
+  openSheet(`<form id="fmat" style="display:flex;flex-direction:column;gap:12px">${sheetHead("Materiales presupuestados")}
+    <p class="note" style="margin:0">Lo que cotizaste para ${esc(o.nombre)}.</p>
+    <div id="mt_rows" style="display:flex;flex-direction:column;gap:8px"></div>
+    <button type="button" class="btn sm" id="mt_add" style="align-self:flex-start">+ Material</button>
+    <details class="card" style="margin:0" ${L.length?"":"open"}><summary><b>Pegar una lista</b></summary><p class="note" style="margin:6px 0">Un material por renglón, por ejemplo “100 bolsas de cemento”. También sirve copiar las columnas de una planilla.</p>
+      <textarea id="mt_txt" rows="5" aria-label="Lista para pegar"></textarea><button type="button" class="btn sm" id="mt_pas" style="margin-top:6px">Pasar a la lista</button></details>
+    <button class="btn pri" type="submit">Guardar la lista</button></form>`,sh=>{
+    sh.querySelector("[data-close]").onclick=closeSheet;const R=matRenglones($("#mt_rows"));L.forEach(x=>R.add(x));if(!L.length)R.add();
+    $("#mt_add").onclick=()=>R.add(null,true);
+    $("#mt_pas").onclick=()=>{const {out,mal}=matDeLista($("#mt_txt").value);if(!out.length)return toast("No encontré materiales con cantidad en ese texto");
+      $("#mt_rows").querySelectorAll("[data-mr]").forEach(d=>{if(!d.querySelector("[data-k=mat]").value.trim()&&!d.querySelector("[data-k=cant]").value.trim())d.remove()});
+      out.forEach(x=>R.add(x));$("#mt_txt").value=mal.join("\n");toast(mal.length?`Pasé ${out.length}. Quedaron ${mal.length} renglones sin cantidad.`:`Pasé ${out.length} materiales. Revisalos y guardá.`)};
+    $("#fmat").onsubmit=async ev=>{ev.preventDefault();const N=R.leer().filter(x=>x.material||x.hay);
+      if(N.some(x=>!x.material||!x.hay))return toast("A un material le falta el nombre o la cantidad");
+      const vis=new Set();for(const x of N){const k=matKU(x.material,x.unidad);if(vis.has(k))return toast(`“${x.material}” está dos veces: dejá uno solo con el total`);vis.add(k)}
+      const act=(S.obras.find(x=>x.id===o.id)||o).matPres||[];
+      const nx=N.map((x,i)=>{const p=act.find(y=>y.id===x.id);if(!p)return {id:"mp"+Date.now().toString(36)+i,material:x.material,unidad:x.unidad,cant:x.cant};
+        /* si le cambia el nombre, las facturas ya descontadas lo siguen encontrando */
+        const va=matKU(p.material,p.unidad),al=[...new Set([...(p.alias||[]),...(va!==matKU(x.material,x.unidad)&&p.unidad===x.unidad?[va]:[])])].filter(a=>!vis.has(a));
+        return {...p,material:x.material,unidad:x.unidad,cant:x.cant,alias:al}});
+      if(await guardarObraMat(o,{matPres:nx})){closeSheet();toast("Lista guardada")}}})}
+async function matGuardarFac(m,filas){ /* reemplaza lo que esta factura descontaba */
+  const ant=stkDeMov(m.id),ob=m.obra&&!m.obra.startsWith("_")?m.obra:"_empresa",t=Date.now();
+  const rows=filas.map((x,i)=>({id:"st"+t+"_"+m.id.slice(-6).replace(/\W/g,"")+"_"+i,data:{obra:ob,material:x.material,unidad:x.unidad,cant:x.cant,tipo:"compra",fecha:m.fecha,movId:m.id,nota:m.detalle||"",porNombre:(S.perfil&&S.perfil.nombre)||"",creado:t},actualizado:new Date().toISOString()}));
+  if(rows.length){const {error}=await sb.from("stock").upsert(rows);if(error)throw mapErr(error)}
+  for(const e of ant){const {error}=await sb.from("stock").delete().eq("id",e.id);if(error)throw mapErr(error)}}
+function openMatFac(m){if(!m)return;const o=S.obras.find(x=>x.id===m.obra)||{},L=o.matPres||[],ya=stkDeMov(m.id);
+  openSheet(`<form id="fmf" style="display:flex;flex-direction:column;gap:12px">${sheetHead("¿Qué se compró?")}
+    <div><b>${esc(m.detalle||"Materiales")}</b><br><span class="note">${esc(obraNombre(m.obra))} · ${esc(fdate(m.fecha))} · ${fmt(valorPesos(m))}</span></div>
+    ${matDatalist("mfMats",L)}<div id="mf_rows" style="display:flex;flex-direction:column;gap:8px"></div>
+    <button type="button" class="btn sm" id="mf_add" style="align-self:flex-start">+ Otro material</button>
+    <button class="btn pri" type="submit">${ya.length?"Guardar":"Descontar"}</button></form>`,sh=>{
+    sh.querySelector("[data-close]").onclick=closeSheet;const R=matRenglones($("#mf_rows"),"mfMats",L),ini=ya.length?ya:matDeTexto(m.detalle,L);ini.forEach(x=>R.add({...x,id:""}));if(!ini.length)R.add(L.length?{unidad:L[0].unidad}:null);
+    $("#mf_add").onclick=()=>R.add(null,true);
+    $("#fmf").onsubmit=async ev=>{ev.preventDefault();const N=R.leer().filter(x=>x.material||x.cant);if(N.some(x=>!x.material||!x.cant))return toast("Falta el material o la cantidad");if(!N.length&&!ya.length)return toast("Anotá qué se compró");
+      busy("Guardando…");try{await matGuardarFac(m,N);await cargarTabla("stock");busyEnd(true,"Listo");closeSheet();render()}catch(e){busyEnd(false);toast(errMsg(e))}}})}
+function openMatAuto(o){const L=o.matPres||[],R=matPendientes(o).map(m=>[m,matDeTexto(m.detalle,L)]).filter(x=>x[1].length);
+  openSheet(`<form id="fma" style="display:flex;flex-direction:column;gap:12px">${sheetHead("Revisá antes de descontar")}
+    <p class="note" style="margin:0">Las cantidades salen del detalle de cada gasto. Destildá las que no sean así.</p>
+    <div class="list">${R.map(([m,X],i)=>`<label class="item" style="grid-template-columns:auto 1fr"><input type="checkbox" data-ma="${i}" checked style="width:20px;height:20px;align-self:center"><span><b>${X.map(x=>`${esc(x.material)}: ${cantU(x.cant,x.unidad)}`).join(" · ")}</b><br><span class="note">${esc(m.detalle||"")} · ${esc(fdate(m.fecha))}</span></span></label>`).join("")}</div>
+    <button class="btn pri" type="submit">Descontar las tildadas</button></form>`,sh=>{sh.querySelector("[data-close]").onclick=closeSheet;
+    $("#fma").onsubmit=async ev=>{ev.preventDefault();const E=[...sh.querySelectorAll("[data-ma]")].filter(c=>c.checked).map(c=>R[+c.dataset.ma]);if(!E.length)return toast("No hay ninguna tildada");
+      busy("Descontando…");try{for(const [m,X] of E)await matGuardarFac(m,X);busyEnd(true,"Listo")}catch(e){busyEnd(false);toast(errMsg(e))}
+      try{await cargarTabla("stock")}catch(_){}closeSheet();render()}})}
+function openMatItem(o,id){const f=matComp(o).F.find(x=>x.id===id);if(!f)return;
+  openSheet(`<form id="fmi" style="display:flex;flex-direction:column;gap:12px">${sheetHead(f.material)}
+    <div class="grid tres"><div class="card stat"><div class="lbl">Presupuestado</div><div class="num">${fmtCant(f.cant)}</div><div class="note">${esc(f.unidad)}</div></div><div class="card stat"><div class="lbl">Comprado</div><div class="num ${f.queda<0?"neg":""}">${fmtCant(f.comp)}</div><div class="note">${esc(f.unidad)}</div></div><div class="card stat"><div class="lbl">${f.queda<0?"De más":"Quedan"}</div><div class="num ${f.queda<0?"neg":""}">${fmtCant(Math.abs(f.queda))}</div><div class="note">${esc(f.unidad)}</div></div></div>
+    <label class="f">¿Cuánto sobró al terminar? <span class="note">(completalo cuando ya no se use más; si no sobró nada, poné 0)</span><input id="mi_s" inputmode="decimal" value="${f.sobro!=null?esc(String(f.sobro).replace(".",",")):""}" placeholder="Todavía en uso"></label>
+    <div><h3 style="margin-bottom:8px">Compras (${f.rows.length})</h3>${f.rows.length?`<div class="list">${f.rows.sort((a,b)=>(b.fecha||"").localeCompare(a.fecha||"")).map(e=>`<button type="button" class="item" ${e.movId?`data-mi="${esc(e.movId)}"`:`disabled style="cursor:default"`}><span class="t">${esc(e.nota||(e.tipo==="pase"?"Pase entre obras":"Entrada de material"))}</span><span class="s">${esc(fdate(e.fecha))}${e.movId?" · tocá para corregir":""}</span><span class="m">${(+e.cant)<0?"":"+"}${cantU(+e.cant,e.unidad)}</span></button>`).join("")}</div>`:`<div class="empty">Todavía no se descontó ninguna factura.</div>`}</div>
+    <button class="btn pri" type="submit">Guardar</button></form>`,sh=>{sh.querySelector("[data-close]").onclick=closeSheet;
+    sh.querySelectorAll("[data-mi]").forEach(b=>b.onclick=()=>openMatFac(S.movs.find(m=>m.id===b.dataset.mi)));
+    $("#fmi").onsubmit=async ev=>{ev.preventDefault();const t=$("#mi_s").value.trim(),n=t===""?null:num(t);if(n!=null&&(n<0||n>f.comp&&n>0))return toast(`No puede sobrar más de lo comprado (${fmtCant(f.comp)})`);
+      const act=(S.obras.find(x=>x.id===o.id)||o).matPres||[];if(await guardarObraMat(o,{matPres:act.map(x=>x.id===id?{...x,sobro:n}:x)}))closeSheet()}})}
+function openMatOtro(o,f){if(!f)return;const L=(o.matPres||[]).filter(x=>x.unidad===f.unidad);
+  openSheet(`<form id="fmo" style="display:flex;flex-direction:column;gap:12px">${sheetHead(f.material)}
+    <p class="note" style="margin:0">Se compraron ${cantU(f.comp,f.unidad)} y no estaba en la lista de lo presupuestado.</p>
+    <label class="f">¿Qué hacemos?<select id="mo_q">${L.map(x=>`<option value="${esc(x.id)}">Es lo mismo que ${esc(x.material)}</option>`).join("")}<option value="">No se presupuestó: sumarlo a la lista con 0</option></select></label>
+    <button class="btn pri" type="submit">Guardar</button></form>`,sh=>{sh.querySelector("[data-close]").onclick=closeSheet;
+    $("#fmo").onsubmit=async ev=>{ev.preventDefault();const v=$("#mo_q").value,act=(S.obras.find(x=>x.id===o.id)||o).matPres||[],k=matKU(f.material,f.unidad);
+      const nx=v?act.map(x=>x.id===v?{...x,alias:[...new Set([...(x.alias||[]),k])]}:x):[...act,{id:"mp"+Date.now().toString(36),material:f.material,unidad:f.unidad,cant:0}];
+      if(await guardarObraMat(o,{matPres:nx}))closeSheet()}})}
+
 /* ---------- EPP (cascos, chalecos) y otras cosas dejadas en obra ---------- */
 const SEG_FIJOS=[["Cascos","⛑️"],["Chalecos","🦺"]];
 const EPP_CONOCIDOS=["guantes","anteojos","antiparras","botines","botas","protector auditivo","protectores auditivos","tapones","arnes","arneses","barbijos","mascarillas","barbijo","mascarilla","faja","fajas","careta","caretas","mameluco","mamelucos","ropa de trabajo","capa de lluvia","capas de lluvia"];
@@ -4982,14 +5130,24 @@ function vSeguridad(){
   <tr>${["Obra","Cascos","Chalecos","Otros EPP","Otras cosas"].map((h,i)=>`<th style="padding:8px 5px;font-size:11px;color:var(--muted);text-transform:uppercase;text-align:${i?"right":"left"};border-bottom:1px solid var(--line)">${h}</th>`).join("")}</tr>
   ${filas.map(f=>{const det=[...f.oe,...f.ot];return `<tr data-go-stock="${esc(f.o.id)}" style="cursor:pointer"><td style="padding:9px 5px;border-bottom:1px solid var(--line)">${esc(f.o.nombre)}${det.length?`<br><span class="note">${det.map(x=>esc(x.material)+" "+fmtCant(x.cant)).join(" · ")}</span>`:""}</td>${td(c(f.cas))}${td(c(f.cha))}${td(c(f.soe))}${td(c(f.sot))}</tr>`}).join("")}
   <tr><td style="padding:9px 5px"><b>Total</b></td>${td(`<b>${c(tot("cas"))}</b>`,1)}${td(`<b>${c(tot("cha"))}</b>`,1)}${td(`<b>${c(tot("soe"))}</b>`,1)}${td(`<b>${c(tot("sot"))}</b>`,1)}</tr></table></div>`}
-function stockFormInit(){const W=$("#wStock");if(!W)return;
+function stockFormInit(m,edit){const W=$("#wStock");if(!W)return;const ed=$("#m_stkEd");if(ed)ed.onclick=()=>openMatFac(m);
+  const lista=()=>{const o=S.obras.find(x=>x.id===($("#m_obra")||{}).value);return o&&!o.soloMO&&o.matPres||[]};
   const upd=()=>{const t=(document.querySelector("#segTipo [aria-pressed=true]")||{}).dataset;const tipo=t&&(t.t||t.v||t.tipo);const cat=$("#m_cat")?$("#m_cat").value:"";
-    W.style.display=(cat==="Materiales"&&(!tipo||tipo==="egreso"))?"flex":"none"};
+    W.style.display=(cat==="Materiales"&&(!tipo||tipo==="egreso"))?"flex":"none";
+    if(!$("#m_stk"))return;const L=lista();$("#m_stkT").textContent=L.length?"🧱 Descontar de los materiales presupuestados":"📦 Sumar al stock de la obra";
+    /* obra con lista: se propone solo, con lo que diga el detalle */
+    if(L.length&&!edit&&W.style.display==="flex"&&!W.dataset.auto){W.dataset.auto=1;$("#m_stk").checked=true;$("#m_stk").onchange()}
+    delDet()};
+  const delDet=()=>{const B=$("#m_stkRows");if(!B||edit||!$("#m_stk").checked)return;const V=[...B.children];if(V.some(d=>!d.dataset.auto&&(d.querySelector("[data-k=mat]").value||d.querySelector("[data-k=cant]").value)))return;
+    const X=matDeTexto($("#m_det").value,lista());if(!X.length&&!V.some(d=>d.dataset.auto))return;V.forEach(d=>d.remove());
+    X.forEach(x=>{const d=row();d.dataset.auto=1;d.querySelector("[data-k=mat]").value=x.material;d.querySelector("[data-k=cant]").value=x.cant;matPonUni(d.querySelector("[data-k=uni]"),x.unidad)});if(!X.length)row()};
   const row=()=>{const d=document.createElement("div");d.dataset.srow=1;d.className="row";d.style.cssText="gap:6px;flex-wrap:wrap";
-    d.innerHTML=`<input data-k="mat" list="stMatsMov" placeholder="Material (ej: cemento)" style="flex:2;min-width:140px"><input data-k="cant" inputmode="decimal" placeholder="Cant." style="width:80px"><select data-k="uni" data-lista="uniStk" data-titulo="Unidad" style="width:110px">${lx("uniStk",UNI_STK).map(u=>`<option>${esc(u)}</option>`).join("")}${optAdd()}</select>`;$("#m_stkRows").appendChild(d)};
-  if(!$("#stMatsMov")){const dl=document.createElement("datalist");dl.id="stMatsMov";dl.innerHTML=[...new Set((S.stock||[]).filter(e=>e.grupo!=="seg").map(e=>e.material))].map(x=>`<option value="${esc(x)}">`).join("");document.body.appendChild(dl)}
+    d.innerHTML=`<input data-k="mat" list="stMatsMov" placeholder="Material (ej: cemento)" style="flex:2;min-width:140px"><input data-k="cant" inputmode="decimal" placeholder="Cant." style="width:80px"><select data-k="uni" data-lista="uniStk" data-titulo="Unidad" style="width:110px">${lx("uniStk",UNI_STK).map(u=>`<option>${esc(u)}</option>`).join("")}${optAdd()}</select>`;d.addEventListener("input",()=>delete d.dataset.auto);
+    d.querySelector("[data-k=mat]").addEventListener("change",ev=>{const x=lista().find(y=>matKey(y.material)===matKey(ev.target.value));if(x)matPonUni(d.querySelector("[data-k=uni]"),x.unidad)});$("#m_stkRows").appendChild(d);return d};
+  if(!$("#m_stk")){if($("#m_cat"))$("#m_cat").addEventListener("change",upd);return upd()}
+  const dls=()=>{const v=$("#stMatsMov");if(v)v.remove();document.body.insertAdjacentHTML("beforeend",matDatalist("stMatsMov",lista()))};dls();
   $("#m_stk").onchange=()=>{const on=$("#m_stk").checked;$("#m_stkRows").style.display=on?"flex":"none";$("#m_stkAdd").style.display=on?"":"none";if(on&&!$("#m_stkRows").children.length)row()};
-  $("#m_stkAdd").onclick=row;
+  $("#m_stkAdd").onclick=()=>row();$("#m_det").addEventListener("input",delDet);if($("#m_obra"))$("#m_obra").addEventListener("change",()=>{dls();setTimeout(upd,0)});
   if($("#m_cat"))$("#m_cat").addEventListener("change",upd);
   const sg=$("#segTipo");if(sg)sg.addEventListener("click",()=>setTimeout(upd,0));
   upd()}
