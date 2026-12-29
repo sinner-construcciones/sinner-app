@@ -152,6 +152,39 @@ textarea{min-height:80px;resize:vertical}
   body.conMenu .drawer,body.conMenu .drawer[hidden]{display:flex!important;transform:none;width:250px;box-shadow:none;border-right:1px solid var(--line);z-index:5}
   body.conMenu header.top,body.conMenu main{margin-left:250px}
 }
+.obraBar{display:none;position:relative;z-index:6;background:var(--surface);border-bottom:1px solid var(--line);padding:10px 16px}
+.obIn{position:relative;max-width:1040px;margin:0 auto;display:flex;flex-direction:column;gap:10px}
+.obSel{display:flex;align-items:center;gap:10px;width:100%;text-align:left;background:var(--surface);border:2px solid var(--gold);border-radius:12px;padding:7px 14px;cursor:pointer}
+.obSel:hover{background:var(--soft)}.obSel .ic{font-size:20px}.obSel .tx{flex:1;min-width:0;line-height:1.2}.obSel small{display:block;font-size:12px;color:var(--muted);font-weight:600}
+.obSel b{display:block;font-family:var(--display);font-size:18px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.obSel .fl{font-size:18px;color:var(--accent)}
+.obTabs{display:flex;gap:6px;overflow-x:auto;scrollbar-width:none;margin:0 -16px;padding:0 16px}.obTabs::-webkit-scrollbar{display:none}
+.obTabs button{flex:none;display:flex;align-items:center;gap:6px;border:0;background:var(--soft);border-radius:10px;padding:9px 13px;font-size:14px;font-weight:600;cursor:pointer;white-space:nowrap}
+.obTabs button:hover{background:var(--accent-soft)}.obTabs button[aria-current]{background:var(--ink);color:var(--bg)}
+.obPanel{position:absolute;top:60px;left:0;right:0;background:var(--surface);border:1px solid var(--line);border-radius:12px;box-shadow:0 12px 32px rgba(0,0,0,.22);padding:10px;max-height:min(62vh,520px);overflow-y:auto}
+.obPanel input{width:100%;font-size:16px;border:1px solid var(--line);background:var(--soft);border-radius:8px;padding:10px}
+.obPanel .g{font-size:12px;font-weight:700;color:var(--muted);padding:12px 10px 4px}
+.obOp{display:flex;align-items:center;justify-content:space-between;gap:12px;width:100%;text-align:left;background:none;border:0;border-radius:8px;padding:9px 10px;cursor:pointer}
+.obOp:hover{background:var(--soft)}.obOp[aria-current]{background:var(--accent-soft)}.obOp small{display:block;font-size:12px;color:var(--muted)}.obOp .p{text-align:right;font-variant-numeric:tabular-nums}
+.obOp.todas{color:var(--accent);font-weight:700;border-top:1px solid var(--line);border-radius:0;margin-top:6px}
+.obraView .wrap{max-width:1040px}
+.obGrid{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,400px),1fr));gap:14px}
+.obCard{padding:0;overflow:hidden;display:flex;flex-direction:column}
+.obTop{flex:1;display:flex;flex-direction:column;gap:12px;background:none;border:0;padding:16px;text-align:left;cursor:pointer;width:100%}.obTop:hover{background:var(--soft)}
+.obNom{font-family:var(--display);font-size:19px;line-height:1.2}
+.obCob{display:flex;flex-direction:column;gap:5px;width:100%;font-size:14px}.barra{display:block;height:8px;border-radius:4px;background:var(--line);overflow:hidden}.barra i{display:block;height:100%;background:var(--good)}
+.obNums{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;width:100%;font-size:12px;color:var(--muted);margin-top:auto}.obNums b{display:block;font-size:15px;color:var(--ink);font-variant-numeric:tabular-nums;white-space:nowrap}
+.pos{color:var(--good)}.neg{color:var(--bad)}.obNums b.pos{color:var(--good)}.obNums b.neg{color:var(--bad)}
+.obAcc{display:grid;grid-template-columns:repeat(4,1fr);border-top:1px solid var(--line)}
+.obAcc button{background:none;border:0;padding:9px 2px;font-size:12px;font-weight:600;cursor:pointer;display:flex;flex-direction:column;align-items:center;gap:2px}.obAcc button+button{border-left:1px solid var(--line)}.obAcc button:hover{background:var(--accent-soft)}.obAcc span{font-size:17px}
+.kpis{display:grid;grid-template-columns:repeat(3,1fr);gap:10px}.kpi{display:flex;flex-direction:column;text-align:left}button.kpi{cursor:pointer}button.kpi:hover{border-color:var(--gold)}
+.tres{grid-template-columns:repeat(3,1fr)}
+.obTot{font-family:var(--display);font-size:28px;font-weight:800;font-variant-numeric:tabular-nums}
+.partes{display:flex;gap:2px;height:10px;border-radius:5px;overflow:hidden;background:var(--line);margin:10px 0}.partes i{display:block;height:100%}
+.partesL{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:4px 16px}.partesL>*{display:flex;flex-direction:column;align-items:flex-start;background:none;border:0;padding:4px 0;font-size:13px;color:var(--muted);text-align:left}.partesL button{cursor:pointer}.partesL i{display:inline-block;width:10px;height:10px;border-radius:3px;margin-right:6px}.partesL b{font-size:16px;color:var(--ink);font-variant-numeric:tabular-nums}
+@media (max-width:899px){body.obraView .obraBar.on{display:block}}
+@media (min-width:900px){.obraBar.on{display:block;margin-left:250px}.obSel{width:min(420px,100%)}.obPanel{right:auto;width:min(420px,100%)}}
+@media (max-width:430px){header.top{padding:12px 10px;gap:6px}body.conMenu #outBtn{display:none!important}.obNums{gap:6px}.obNums b{font-size:13px}}
+@media (max-width:520px){.kpis{grid-template-columns:1fr 1fr}.kpis>:last-child{grid-column:1/-1}}
 .novBtn{position:relative;padding:4px 9px;font-size:14px;line-height:1}
 .nbadge{position:absolute;top:-6px;right:-6px;min-width:18px;height:18px;padding:0 5px;border-radius:9px;background:#c62828;color:#fff;font-size:11px;font-weight:700;line-height:18px;text-align:center}
 .novItem{display:flex;gap:10px;align-items:flex-start;width:100%;text-align:left;background:none;border:0;border-top:1px solid var(--line);padding:10px 4px;color:inherit;font:inherit;cursor:pointer}
@@ -184,6 +217,7 @@ textarea{min-height:80px;resize:vertical}
 <div class="drawerBg" id="drawerBg" hidden></div>
 <nav class="drawer" id="drawer" aria-label="Menú principal" hidden></nav>
 <div class="hoybar" id="hoyBar" aria-live="polite"></div>
+<div class="obraBar" id="obraBar"></div>
 <main><div class="wrap" id="view"><div class="card empty">Cargando datos…</div></div></main>
 <nav class="tabs" id="tabs">
   <button type="button" data-v="portada">Inicio</button>
