@@ -179,7 +179,7 @@ function saldoObra(o,r){const ad=adicDe(o);if(!o.contratoUsd&&!ad.usd&&!ad.ars)r
 const aUsd=n=>{const b=num(S.cfg.cotizacion);return b?"≈ "+fmtU(Math.round(n/b)):""};
 
 /* ---------- navegación ---------- */
-const VERSION="23/12 17:43";
+const VERSION="29/12 09:35";
 const VIEWS=["tarjetas","usd","fede","portada","inicio","cierre","empresa","sueldos","legajo","clientes","cliente","proveedores","proveedor","contactos","archivos","caja","jornales","bitacora","obras","presupuestos","buscar","encargados","proyeccion","agenda","sec-inicio","sec-dinero","sec-obras","sec-personal","sec-empresa","sec-admin","ms","msd","general","pronto","stock","posibles","posible","fijos","planilla","seguridad"];
 const VIEWS_ENC=["portada","inicio","caja","cierre","jornales","bitacora","agenda","stock"];
 /* "bitacora" = tercerizado: solo carga la bitácora (con fotos) de sus obras y usa la agenda. Para el resto de la app cuenta como encargado */
@@ -1738,6 +1738,68 @@ async function runImport(){
   }catch(e){S.importing=null;toast("Se cortó el pase. Tocá de nuevo: no se duplica nada.");render()}
 }
 
+/* ---------- paquete .zip con archivos para los legajos: carpetas obra/categoria/archivo ---------- */
+/* lee el índice del zip y corta cada archivo recién al subirlo, para no llenar la memoria del celular */
+async function leerZip(file){
+  const cola=Math.min(file.size,65557),b=new DataView(await file.slice(file.size-cola).arrayBuffer());
+  let p=-1;for(let i=b.byteLength-22;i>=0;i--)if(b.getUint32(i,true)===0x06054b50){p=i;break}
+  if(p<0)throw new Error("no es zip");
+  const n=b.getUint16(p+10,true),tam=b.getUint32(p+12,true),ini=b.getUint32(p+16,true),dv=new DataView(await file.slice(ini,ini+tam).arrayBuffer()),td=new TextDecoder(),out=[];
+  for(let i=0,q=0;i<n;i++){if(dv.getUint32(q,true)!==0x02014b50)throw new Error("zip dañado");
+    const met=dv.getUint16(q+10,true),comp=dv.getUint32(q+20,true),size=dv.getUint32(q+24,true),ln=dv.getUint16(q+28,true),lx2=dv.getUint16(q+30,true),lc=dv.getUint16(q+32,true),off=dv.getUint32(q+42,true);
+    out.push({ruta:td.decode(new Uint8Array(dv.buffer,q+46,ln)),met,comp,size,off});q+=46+ln+lx2+lc}
+  return out}
+const ZIP_TIPOS={pdf:"application/pdf",jpg:"image/jpeg",jpeg:"image/jpeg",png:"image/png",heic:"image/heic",doc:"application/msword",docx:"application/vnd.openxmlformats-officedocument.wordprocessingml.document",xlsx:"application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",dwg:"image/vnd.dwg"};
+async function sacarDeZip(file,e){
+  const h=new DataView(await file.slice(e.off,e.off+30).arrayBuffer());if(h.getUint32(0,true)!==0x04034b50)throw new Error("zip dañado");
+  const ini=e.off+30+h.getUint16(26,true)+h.getUint16(28,true),type=ZIP_TIPOS[e.nombre.split(".").pop().toLowerCase()]||"application/octet-stream";
+  let bl=file.slice(ini,ini+e.comp);
+  if(e.met===8)bl=await new Response(bl.stream().pipeThrough(new DecompressionStream("deflate-raw"))).blob();else if(e.met!==0)throw new Error("compresión no soportada");
+  if(bl.size!==e.size)throw new Error("archivo incompleto");
+  return new Blob([bl],{type})}
+async function runArchivosObras(){if(!soloTami())return;
+  if(!isAdmin())return toast("Solo administradores");
+  const file=await new Promise(res=>{const i=document.createElement("input");i.type="file";i.style.display="none";document.body.appendChild(i);i.onchange=()=>{res(i.files[0]);i.remove()};i.click()});
+  if(!file)return;
+  busy("Revisando el paquete…");
+  const cats=new Map(LEG_CATS),porObra=new Map(),malos=[];let L;
+  try{L=await leerZip(file)}catch(_){busyHide();return toast("Ese archivo no es un paquete de archivos de obras")}
+  for(const e of L){if(e.ruta.endsWith("/")||/(^|\/)(__MACOSX|\.)/.test(e.ruta))continue;
+    const [obra,cat,...r]=e.ruta.split("/");e.nombre=r.join("-");e.obra=obra;e.cat=cat;
+    if(!e.nombre||!cats.has(cat)||!S.obras.some(o=>o.id===obra)||e.size>50*1048576){malos.push(e.ruta);continue}
+    if(!porObra.has(obra))porObra.set(obra,[]);porObra.get(obra).push(e)}
+  if(!porObra.size){busyHide();return toast("El paquete no tiene archivos para las obras de la app")}
+  /* lo que ya está (misma categoría, mismo tamaño y mismo tipo) se saltea; si no se puede leer, no se sigue, para no duplicar */
+  const ext=n=>n.split(".").pop().toLowerCase();
+  try{for(const [obra,A] of porObra)for(const cat of new Set(A.map(e=>e.cat))){
+    const {data,error}=await sb.storage.from("legajos").list(`${obra}/${cat}`,{limit:1000});if(error)throw error;
+    const ya=new Set((data||[]).filter(f=>f.id).map(f=>(f.metadata?.size||0)+"."+ext(f.name)));
+    A.filter(e=>e.cat===cat).forEach(e=>e.ya=ya.has(e.size+"."+ext(e.nombre)))}
+  }catch(_){busyHide();return toast("No se pudo ver qué archivos ya están. Probá de nuevo.")}
+  busyHide();
+  const nuevos=A=>A.filter(e=>!e.ya),txt=A=>LEG_CATS.map(([k,l])=>[l,nuevos(A).filter(e=>e.cat===k).length]).filter(x=>x[1]).map(x=>x[0]+" "+x[1]).join(" · ");
+  const arch=n=>`${n} archivo${n===1?"":"s"}`,O=[...porObra];
+  openSheet(`<div style="display:flex;flex-direction:column;gap:9px">${sheetHead("🗂️ Archivos de obras")}
+    <p class="note" style="margin:0">Revisá qué va a cada obra. Destildá la que no quieras subir.</p>
+    ${O.map(([id,A],i)=>{const n=nuevos(A).length,y=A.length-n;return `<div class="card" style="margin:0"><label style="display:flex;gap:10px;align-items:flex-start;cursor:pointer"><input type="checkbox" data-ao="${i}" ${n?"checked":"disabled"} style="width:20px;height:20px;flex:none;margin-top:2px"><span style="min-width:0"><b>${esc(obraNombre(id))}</b> · ${arch(A.length)}${n?`<br><span class="note" style="margin:0">${esc(txt(A))}</span>`:""}${y?`<br><span class="note" style="margin:0;font-weight:700">${y===1?"1 ya está en la app, se saltea":y+" ya están en la app, se saltean"}</span>`:""}</span></label>
+      <div data-aolista hidden style="margin-top:8px">${A.map(e=>`<div class="note" style="margin:0 0 4px;overflow-wrap:anywhere">${esc(cats.get(e.cat))}: ${esc(e.nombre)} (${fmtKB(e.size)})${e.ya?" · ya está":""}</div>`).join("")}</div></div>`}).join("")}
+    ${malos.length?`<div class="banner">${arch(malos.length)} no se ${malos.length===1?"puede":"pueden"} subir (obra o categoría desconocida, o más de 50 MB): ${esc(malos.slice(0,5).join(", "))}</div>`:""}
+    <p class="note" style="margin:0">Solo suma archivos: no borra ni cambia los que ya están. Las fotos las ven también los encargados de la obra; el resto, solo administración.</p>
+    <button class="btn pri" type="button" id="ao_ok"></button><button class="btn sm" type="button" id="ao_ver">Ver la lista completa</button></div>`,sh=>{
+    sh.querySelector("[data-close]").onclick=closeSheet;
+    const eleg=()=>[...sh.querySelectorAll("[data-ao]")].filter(c=>c.checked&&!c.disabled).flatMap(c=>nuevos(O[+c.dataset.ao][1])),ok=$("#ao_ok");
+    const pinta=()=>{const n=eleg().length;ok.disabled=!n;ok.textContent=n?`Subir ${arch(n)}`:"No hay archivos nuevos para subir"};pinta();
+    sh.querySelectorAll("[data-ao]").forEach(c=>c.onchange=pinta);
+    $("#ao_ver").onclick=()=>{const D=[...sh.querySelectorAll("[data-aolista]")],ab=D[0].hidden;D.forEach(d=>d.hidden=!ab);$("#ao_ver").textContent=ab?"Ocultar la lista":"Ver la lista completa"};
+    ok.onclick=async()=>{const F=eleg();if(!F.length)return;closeSheet();busy(`Subiendo 1 de ${F.length}…`);let bien=0;const mal=[];
+      for(const [i,e] of F.entries()){busyMsg(`Subiendo ${i+1} de ${F.length}…`);
+        try{const bl=await sacarDeZip(file,e);const {error}=await sb.storage.from("legajos").upload(`${e.obra}/${e.cat}/${Date.now()}_${safeName(e.nombre)}`,bl,{contentType:bl.type,upsert:false});if(error)throw error;bien++}catch(_){mal.push(obraNombre(e.obra)+": "+e.nombre)}}
+      new Set(F.map(e=>e.obra)).forEach(o=>delete S.leg[o]);
+      busyEnd(!mal.length,mal.length?`Subidos ${bien} de ${F.length}`:"Listo");
+      if(mal.length)alert(`Se subieron ${bien} de ${F.length}. Estos no se pudieron subir:\n${mal.slice(0,20).join("\n")}\n\nVolvé a elegir el mismo paquete: los que ya subieron se saltean.`);
+      else toast(`${arch(bien)} en los legajos`);
+      safeRender()}})}
+
 async function runPack(){if(!soloTami())return;
   if(!isAdmin())return toast("Solo administradores");
   if(S.importing)return;
@@ -2609,7 +2671,7 @@ document.addEventListener("click",ev=>{const b=ev.target.closest&&ev.target.clos
   const k=b.dataset.adm;
   if(k==="pagorem")openMov(null,{tipo:"egreso",conRemito:true});else if(k==="users")openUsers();else if(k==="newenc")openNuevoEnc({alTerminar:()=>{location.hash="encargados";cargarPerfiles(true)}});else if(k==="newobra")openObra();
   else if(k==="newcli")openCliente();else if(k==="newprov")openProv(null,true);else if(k==="newherr")openInv();
-  else if(k==="backup")copiaSeguridad();else if(k==="pack")runPack();else openCfg()});
+  else if(k==="backup")copiaSeguridad();else if(k==="pack")runPack();else if(k==="files")runArchivosObras();else openCfg()});
 
 
 /* ---------- recibos digitales (no válidos como factura) ---------- */
@@ -2757,7 +2819,7 @@ const SECC={
   obras:["🏗️","Obras",[["obras","🏗️","Obras","Legajos, contratos y adicionales"],["bitacora","📒","Bitácora","Días trabajados y fotos"],["jornales","👷","Jornales","Personas por obra y día"],["presupuestos","📐","Precios y presupuestos","Lista de precios y calculadora"],["posibles","🌱","Posibles clientes","Contactos, presupuestos y carpetas"],["stock","📦","Stock de materiales","Por obra y galpón"],["seguridad","🦺","EPP y otras cosas en obra","Cascos, chalecos y lo que dejamos en cada obra"]],[["newobra","🏗️","Obra"]]],
   personal:["👥","Personal",[["planilla","🧾","Planilla de sueldos","Días, adelantos y botón Pagar"],["sueldos","🧾","Sueldos","Planillas y pagos"],["jornales","👷","Jornales","Personas por obra y día"],["encargados","🦺","Encargados","Accesos y obras a cargo"],["sueldos|emp","🪪","Empleados","Fichas, jornal y sueldo fijo"]],[["newenc","🦺","Encargado"]]],
   empresa:["🏢","Empresa",[["empresa","🏢","Gastos, herramientas y vehículos","Galpón y gastos generales"],["fijos","📌","Gastos fijos","Alquiler, seguros, impuestos y más"],["clientes","🤝","Clientes","Fichas y legajos"],["proveedores","🚚","Proveedores","Compras, facturas y deuda"],["contactos","📇","Contactos","Teléfonos de proveedores, clientes y otros"]],[["newcli","🤝","Cliente"],["newprov","🚚","Proveedor"],["newherr","🛠️","Herramienta"]]],
-  admin:["⚙️","Administración",[["@users","👥","Usuarios y contraseñas","Crear, cambiar y compartir accesos"],["@cfg","⚙️","Ajustes","Precios, jornal y saldos"],["@pack","📥","Importar datos","Archivos .json"],["@backup","💾","Copia de seguridad","Descargar todo"],["@link","🔗","Link de la app","Compartir por WhatsApp o copiar"]]]};
+  admin:["⚙️","Administración",[["@users","👥","Usuarios y contraseñas","Crear, cambiar y compartir accesos"],["@cfg","⚙️","Ajustes","Precios, jornal y saldos"],["@pack","📥","Importar datos","Archivos .json"],["@files","🗂️","Importar archivos de obras","Contratos, planos y más, en un solo paquete"],["@backup","💾","Copia de seguridad","Descargar todo"],["@link","🔗","Link de la app","Compartir por WhatsApp o copiar"]]]};
 function seccionDe(v){if(v==="portada"||v==="agenda"||v==="contactos")return null;for(const [k,[, ,L]] of Object.entries(SECC))if(L.some(x=>x[0].split("|")[0]===v))return k;return null}
 function vSeccion(k){let [ic,t,L,N]=SECC[k];if(k==="admin"&&!esCreadora())L=L.filter(x=>x[0]==="@link");if(k==="personal"&&!esCreadora())N=(N||[]).filter(x=>x[0]!=="newenc");
   return `<h2>${ic} ${esc(t)}</h2>
