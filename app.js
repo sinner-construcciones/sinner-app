@@ -179,7 +179,7 @@ function saldoObra(o,r){const ad=adicDe(o);if(!o.contratoUsd&&!ad.usd&&!ad.ars)r
 const aUsd=n=>{const b=num(S.cfg.cotizacion);return b?"≈ "+fmtU(Math.round(n/b)):""};
 
 /* ---------- navegación ---------- */
-const VERSION="29/12 09:35";
+const VERSION="29/12 13:09";
 const VIEWS=["tarjetas","usd","fede","portada","inicio","cierre","empresa","sueldos","legajo","clientes","cliente","proveedores","proveedor","contactos","archivos","caja","jornales","bitacora","obras","presupuestos","buscar","encargados","proyeccion","agenda","sec-inicio","sec-dinero","sec-obras","sec-personal","sec-empresa","sec-admin","ms","msd","general","pronto","stock","posibles","posible","fijos","planilla","seguridad"];
 const VIEWS_ENC=["portada","inicio","caja","cierre","jornales","bitacora","agenda","stock"];
 /* "bitacora" = tercerizado: solo carga la bitácora (con fotos) de sus obras y usa la agenda. Para el resto de la app cuenta como encargado */
@@ -416,7 +416,7 @@ function vObras(){
       <span class="row between" style="flex-wrap:nowrap;align-items:flex-start;width:100%"><span><b class="obNom">${esc(o.nombre)}</b><span class="note" style="display:block">👷 ${esc(o.encargado||"Sin encargado")}</span></span>${pillObra(o)}</span>
       ${sd?`<span class="obCob"><span class="row between"><span>Cobrado <b>${sd.pct}%</b></span><span class="note">de ${sd.f(sd.c)}${sd.otro?" + "+sd.fo(sd.otro):""}</span></span><span class="barra"><i style="width:${sd.pct}%"></i></span><span class="note">Falta cobrar <b class="neg">${sd.f(Math.round(sd.falta))}${sd.faltaOtro?" + "+sd.fo(sd.faltaOtro):""}</b></span></span>`
         :`<span class="obCob note">Sin contrato cargado</span>`}
-      <span class="obNums"><span>Cobrado<b class="pos">${fmt(r.cobros)}</b></span><span>Pagado<b>${fmt(r.gastos+r.costoJ)}</b></span><span>Resultado<b class="${r.res<0?"neg":"pos"}">${fmt(r.res)}</b></span></span>
+      <span class="obNums"><span>Cobrado<b class="pos">${fmt(r.cobros)}</b></span><span>Total gastado<b class="neg">${fmt(r.gastos+r.costoJ)}</b></span><span>Resultado<b class="${r.res<0?"neg":"pos"}">${fmt(r.res)}</b></span></span>
       ${g?`<span class="note">🤝 ${esc(g.tc.map(x=>tercNom(x.t)).join(", "))}${g.queda!=null?` · nos queda <b class="${g.queda<0?"neg":"pos"}">${g.f(g.queda)} (${g.pctQ}%)</b>`:""}</span>`:""}
     </button>
     <div class="obAcc">${[["cobros","💰","Cobros"],["pagos","💸","Pagos"],["bitacora","📒","Bitácora"],["archivos","📁","Archivos"]].map(([k,ic,t])=>`<button type="button" data-edit-obra="${esc(o.id)}" data-tab="${k}"><span aria-hidden="true">${ic}</span>${t}</button>`).join("")}</div>
@@ -2260,6 +2260,9 @@ function vLegajo(){
       <div class="grid"><div class="card stat"><div class="lbl">Cobrado</div><div class="num pos">${sd.f(Math.round(sd.u))}</div><div class="note">${sd.cobradoNota}</div></div>
         <div class="card stat"><div class="lbl">Falta cobrar</div><div class="num neg">${sd.f(Math.round(sd.falta))}</div><div class="note">${sd.blue?"≈ "+fmt(sd.faltaArs):""}${sd.faltaOtro?`<br><b class="neg">+ ${sd.fo(sd.faltaOtro)}</b> de adicionales en ${sd.otroLbl}`:""}</div></div></div>
       <div class="note" style="margin:0">${sd.blue?`Pesos estimados al blue de hoy (${fmt(sd.blue)}).`:""}${sd.sinU.length?` ⚠ ${sd.sinU.length} cobro${sd.sinU.length>1?"s":""} por ${fmt(sd.sinUArs)} sin dólares asignados: no cuenta${sd.sinU.length>1?"n":""} para el saldo.`:""}</div></section>`:""}`;
+  /* en qué se fue la plata: compras, tercerizados y mano de obra por separado */
+  const partesH=`<div class="partes" aria-hidden="true">${[[r.gastos-pagT,"var(--gold)"],[pagT,"var(--ink)"],[r.costoJ,"var(--muted)"]].map(([n,c])=>n>0&&egTot>0?`<i style="width:${n/egTot*100}%;background:${c}"></i>`:"").join("")}</div>
+      <div class="partesL">${[["Compras y gastos",r.gastos-pagT,"var(--gold)",tab==="pagos"?"":"pagos"],...(pagT||tercDe(o).length?[["Tercerizados",pagT,"var(--ink)","terc"]]:[]),["Mano de obra",r.costoJ,"var(--muted)","mano"]].map(([l,n,c,k])=>`<${k?`button type="button" data-obgo="${k}"`:"div"}><span><i style="background:${c}"></i>${l}${k?" ›":""}</span><b>${fmt(n)}</b></${k?"button":"div"}>`).join("")}</div>`;
   const kpi=(k,l,v,cls,sub)=>`<button type="button" class="card stat kpi" data-obgo="${k}"><span class="lbl">${l} <span aria-hidden="true">›</span></span><span class="num ${cls}">${v}</span><span class="note">${sub||"&nbsp;"}</span></button>`;
   const bitF=b=>`<button class="item" data-edit-bit="${esc(b.id)}"><span class="t">${esc(bitFechaTxt(b))}</span><span class="s">${b.motivo&&b.trabajo!=="si"?esc(b.motivo)+" — ":""}${esc(b.detalle||"")}</span><span class="m">${pillTrab(b.trabajo)}</span></button>`;
   const cab=(t,acc)=>`<div class="row between"><h2>${t}</h2><div class="row">${acc||""}</div></div>`;
@@ -2270,9 +2273,8 @@ function vLegajo(){
     planObraHtml(o,"ingreso")+((o.adicionales||[]).length?adicHtml(o):"");
   if(tab==="pagos"){const PT=S.movs.filter(m=>m.obra===o.id&&m.tipo==="egreso"&&!esMovMO(m)&&esTercM(m)).sort(porF),TP=[...EGR,...PT].sort(porF),fec=S.filt.pagV==="fecha";
     return cab("Pagos",`<button class="btn pri sm" data-obmov="egreso">+ Pago</button>`)+
-    `<section class="card"><div class="lbl note">Total pagado en la obra</div><div class="obTot neg">${fmt(egTot)}</div>
-      <div class="partes" aria-hidden="true">${[[r.gastos-pagT,"var(--gold)"],[pagT,"var(--ink)"],[r.costoJ,"var(--muted)"]].map(([n,c])=>n>0&&egTot>0?`<i style="width:${n/egTot*100}%;background:${c}"></i>`:"").join("")}</div>
-      <div class="partesL">${[["Compras y gastos",r.gastos-pagT,"var(--gold)",""],...(PT.length||tercDe(o).length?[["Tercerizados",pagT,"var(--ink)","terc"]]:[]),["Mano de obra",r.costoJ,"var(--muted)","mano"]].map(([l,n,c,k])=>`<${k?`button type="button" data-obgo="${k}"`:"div"}><span><i style="background:${c}"></i>${l}${k?" ›":""}</span><b>${fmt(n)}</b></${k?"button":"div"}>`).join("")}</div></section>
+    `<section class="card"><div class="lbl note">Total gastado en la obra</div><div class="obTot neg">${fmt(egTot)}</div>
+      ${partesH}</section>
     <section class="card"><div class="row between" style="margin-bottom:8px"><h3>Compras y pagos (${TP.length})</h3><div class="seg" style="min-width:210px"><button type="button" data-pagv="rubro" aria-pressed="${!fec}">Por rubro</button><button type="button" data-pagv="fecha" aria-pressed="${fec}">Por fecha</button></div></div>
     ${!TP.length?`<div class="empty">Todavía no hay pagos cargados para esta obra.</div>`:fec?`<div class="list">${TP.map(linea).join("")}</div>`
       :[...rubros,...(PT.length?[["🤝 Tercerizados",PT]]:[])].map(([k,L])=>`<details class="grpd"><summary><span>${esc(k)} <span class="note">(${L.length})</span></span><b>${fmt(tot(L))}</b></summary><div class="list">${L.map(linea).join("")}</div></details>`).join("")}
@@ -2293,8 +2295,10 @@ function vLegajo(){
     <div class="note">${o.cliente?`Cliente: ${cl?`<a href="#cliente" data-cli="${esc(cl.id)}">${esc(o.cliente)}</a>`:esc(o.cliente)} · `:""}Encargado: ${esc(o.encargado||"—")}${f.ini?" · Desde "+esc(fdate(f.ini)):""}${f.fin?" al "+esc(fdate(f.fin)):""}</div>
     ${o.notas?`<div class="note">${esc(o.notas)}</div>`:""}
     <div class="row" style="margin-top:4px"><button class="btn pri sm" data-obmov="ingreso">+ Cobro</button><button class="btn pri sm" data-obmov="egreso">+ Pago</button><button class="btn sm" id="legEdit">Editar datos de la obra</button></div></section>
-  <div class="kpis">${kpi("cobros","Cobrado",fmt(r.cobros),"pos",r.cobrosU?fmtU(Math.round(r.cobrosU)):"")}${kpi("pagos","Pagado",fmt(egTot),"neg",MO.estim?"incluye "+fmt(MO.estim)+" estimado":aUsd(egTot))}
+  <div class="kpis">${kpi("cobros","Cobrado",fmt(r.cobros),"pos",r.cobrosU?fmtU(Math.round(r.cobrosU)):"")}${kpi("pagos","Total gastado",fmt(egTot),"neg",MO.estim?"incluye "+fmt(MO.estim)+" estimado":aUsd(egTot))}
     <div class="card stat kpi"><span class="lbl">Resultado</span><span class="num ${r.res<0?"neg":"pos"}">${fmt(r.res)}</span><span class="note">${aUsd(r.res)}</span></div></div>
+  <section class="card"><div class="row between"><h3>En qué se gastó</h3><b class="neg">${fmt(egTot)}</b></div>${partesH}
+    ${rubros.length?`<p class="note" style="margin:10px 0 2px"><b>Compras y gastos por rubro</b></p>${rubros.map(([k,L])=>`<details class="grpd"><summary><span>${esc(k)} <span class="note">(${L.length})</span></span><b>${fmt(tot(L))}</b></summary><div class="list">${L.map(linea).join("")}</div></details>`).join("")}`:""}</section>
   ${contratoH}
   <section class="card"><div class="row between" style="margin-bottom:8px"><h3>Últimos movimientos</h3></div>
     ${ult.length?`<div class="list">${ult.map(m=>linea(m).replace('<span class="m">',`<span class="m ${m.tipo==="ingreso"?"pos":""}">${m.tipo==="ingreso"?"+ ":"− "}`)).join("")}</div>`:`<div class="empty">Todavía no hay movimientos en esta obra.</div>`}</section>
