@@ -161,6 +161,10 @@ function resObra(id){
 /* dólares de un cobro: los que entraron en dólares o lo que el cliente nos reconoce (usdRef) */
 const usdCobro=m=>+m.usd||+m.usdRef||0;
 /* saldo del contrato en dólares; los pesos se estiman al blue de hoy */
+/* extras: lo que se cotiza aparte de la cotización inicial (en los datos se llaman "adicionales"). ap = aprobados, pe = a confirmar */
+function extrasDe(o){const L=o.adicionales||[],sum=(e,m)=>L.filter(a=>a.estado===e&&(a.moneda==="USD"?"USD":"ARS")===m).reduce((x,a)=>x+(+a.monto||0),0);
+  const txt=e=>[[sum(e,"USD"),fmtU],[sum(e,"ARS"),fmt]].filter(x=>x[0]).map(([n,f])=>f(n)).join(" + "),nn=e=>L.filter(a=>a.estado===e).length;
+  return {nAp:nn("aprobado"),nPe:nn("presupuestado"),ap:txt("aprobado"),pe:txt("presupuestado")}}
 /* adicionales aprobados de la obra (suman al contrato) */
 function adicDe(o){const L=o.adicionales||[],A=L.filter(a=>a.estado==="aprobado");
   return {L,n:A.length,usd:A.filter(a=>a.moneda==="USD").reduce((s2,a)=>s2+(+a.monto||0),0),ars:A.filter(a=>a.moneda!=="USD").reduce((s2,a)=>s2+(+a.monto||0),0)}}
@@ -415,7 +419,8 @@ function vObras(){
     <button type="button" class="obTop" data-edit-obra="${esc(o.id)}">
       <span class="row between" style="flex-wrap:nowrap;align-items:flex-start;width:100%"><span><b class="obNom">${esc(o.nombre)}</b><span class="note" style="display:block">👷 ${esc(o.encargado||"Sin encargado")}</span></span>${pillObra(o)}</span>
       ${sd?`<span class="obCob"><span class="row between"><span>Cobrado <b>${sd.pct}%</b></span><span class="note">de ${sd.f(sd.c)}${sd.otro?" + "+sd.fo(sd.otro):""}</span></span><span class="barra"><i style="width:${sd.pct}%"></i></span><span class="note">Falta cobrar <b class="neg">${sd.f(Math.round(sd.falta))}${sd.faltaOtro?" + "+sd.fo(sd.faltaOtro):""}</b></span></span>`
-        :`<span class="obCob note">Sin contrato cargado</span>`}
+        :`<span class="obCob note">Sin cotización cargada</span>`}
+      ${(()=>{const x=extrasDe(o);return `<span class="note">➕ Extras: ${x.nAp||x.nPe?[x.nAp?`<b class="pos">${x.ap}</b> (${x.nAp})`:"",x.nPe?`<b style="color:var(--warn)">${x.pe} a confirmar</b> (${x.nPe})`:""].filter(Boolean).join(" · "):"no tiene"}</span>`})()}
       <span class="obNums"><span>Cobrado<b class="pos">${fmt(r.cobros)}</b></span><span>Total gastado<b class="neg">${fmt(r.gastos+r.costoJ)}</b></span><span>Resultado<b class="${r.res<0?"neg":"pos"}">${fmt(r.res)}</b></span></span>
       ${g?`<span class="note">🤝 ${esc(g.tc.map(x=>tercNom(x.t)).join(", "))}${g.queda!=null?` · nos queda <b class="${g.queda<0?"neg":"pos"}">${g.f(g.queda)} (${g.pctQ}%)</b>`:""}</span>`:""}
     </button>
@@ -425,7 +430,7 @@ function vObras(){
 }
 
 /* ---------- barra de arriba: elegir obra y menú de la obra (29/12) ---------- */
-const OB_TABS=[["resumen","📊","Resumen"],["cobros","💰","Cobros"],["pagos","💸","Pagos"],["mano","👷","Mano de obra"],["terc","🤝","Tercerizados"],["bitacora","📒","Bitácora"],["archivos","📁","Archivos"]];
+const OB_TABS=[["resumen","📊","Resumen"],["cobros","💰","Cobros"],["pagos","💸","Pagos"],["extras","➕","Extras"],["mano","👷","Mano de obra"],["terc","🤝","Tercerizados"],["bitacora","📒","Bitácora"],["archivos","📁","Archivos"]];
 const obTab=()=>OB_TABS.some(t=>t[0]===S.legTab)?S.legTab:"resumen";
 function irObra(id,tab){S.legObra=id;if(tab)S.legTab=tab;render.lastV=null;if(cur()==="legajo")render();else location.hash="legajo"}
 function pintarObraBar(){const el=$("#obraBar");if(!el)return;
@@ -1580,11 +1585,11 @@ function openObra(o,preset){
       <div id="o_encPanel" class="card" style="display:none;flex-direction:column;gap:8px;border-color:var(--gold);font-weight:400"></div></div>
     <div class="two"><label class="f">Estado<select id="o_est">${["En curso","Por comenzar","Terminada"].map(x=>`<option ${o.estado===x?"selected":""}>${x}</option>`).join("")}</select></label></div>
     <div class="two"><label class="f">Fecha de inicio<input type="date" id="o_ini" value="${esc(o.fechaInicio||"")}"></label><label class="f">Fecha de fin<input type="date" id="o_fin" value="${esc(o.fechaFin||"")}"></label></div>
-    <div class="two"><label class="f">Contrato<span class="row" style="gap:6px"><select id="o_cmon" style="width:90px"><option value="USD" ${!esContratoArs(o)?"selected":""}>US$</option><option value="ARS" ${esContratoArs(o)?"selected":""}>$</option></select><input id="o_usd" inputmode="decimal" value="${o.contratoUsd||""}" placeholder="Sin puntos" style="flex:1"></span></label>
+    <div class="two"><label class="f">Cotización inicial (contrato)<span class="row" style="gap:6px"><select id="o_cmon" style="width:90px"><option value="USD" ${!esContratoArs(o)?"selected":""}>US$</option><option value="ARS" ${esContratoArs(o)?"selected":""}>$</option></select><input id="o_usd" inputmode="decimal" value="${o.contratoUsd||""}" placeholder="Sin puntos" style="flex:1"></span></label>
     <label class="f">Cliente<select id="o_cli" data-lista="cli"><option value="">Sin cliente</option>${[...S.cli].filter(c=>!esPosible(c)||c.id===o.clienteId).sort((a,b)=>a.nombre.localeCompare(b.nombre)).map(c=>`<option value="${esc(c.id)}" ${o.clienteId===c.id?"selected":""}>${esc(c.nombre)}</option>`).join("")}${o.cliente&&!S.cli.some(c=>c.id===o.clienteId)?`<option value="txt:${esc(o.cliente)}" selected>${esc(o.cliente)} (sin ficha)</option>`:""}${optAdd().replace("Agregar otro","Cliente nuevo")}</select></label></div>
-    <div class="f" style="display:flex;flex-direction:column;gap:6px;font-size:13px;font-weight:600;color:var(--muted)">Adicionales <span class="note" style="font-weight:400;margin:0">Trabajos extra al presupuesto inicial. Solo los <b>aprobados</b> suman al total de la obra.</span>
+    <div class="f" style="display:flex;flex-direction:column;gap:6px;font-size:13px;font-weight:600;color:var(--muted)">Extras <span class="note" style="font-weight:400;margin:0">Trabajos que se cotizan aparte de la cotización inicial. Solo los <b>aprobados</b> suman al total de la obra.</span>
       <div id="o_adic" style="display:flex;flex-direction:column;gap:8px"></div>
-      <button type="button" class="btn sm" id="o_adNew" style="align-self:flex-start">+ Agregar adicional</button></div>
+      <button type="button" class="btn sm" id="o_adNew" style="align-self:flex-start">+ Agregar extra</button></div>
     <label class="f">Notas<textarea id="o_not">${esc(o.notas||"")}</textarea></label>
     ${e&&(S.movs.some(m=>m.obra===o.id)||S.jorn.some(j=>j.obra===o.id))?`<p class="note" style="margin:0">Esta obra tiene movimientos cargados: en vez de borrarla, pasala a “Terminada”.</p>`:""}
     ${footBtns(e&&!S.movs.some(m=>m.obra===o.id)&&!S.jorn.some(j=>j.obra===o.id)&&!S.bit.some(b=>b.obra===o.id))}</form>`,sh=>{
@@ -1595,7 +1600,7 @@ function openObra(o,preset){
       box.querySelectorAll("[data-oenc]").forEach(x=>x.onchange=()=>{x.checked?selEnc.add(x.dataset.oenc):selEnc.delete(x.dataset.oenc)})};
     pintarEnc();
     const adRow=a=>`<div class="card" data-adrow="${esc(a.id)}" style="margin:0;display:flex;flex-direction:column;gap:6px;font-weight:400">
-      <div class="row" style="gap:6px"><input data-k="concepto" value="${esc(a.concepto||"")}" placeholder="Trabajo adicional (ej: cerramiento de galería)" style="flex:1"><button type="button" class="btn sm" data-adx aria-label="Quitar">✕</button></div>
+      <div class="row" style="gap:6px"><input data-k="concepto" value="${esc(a.concepto||"")}" placeholder="Trabajo extra (ej: cerramiento de galería)" style="flex:1"><button type="button" class="btn sm" data-adx aria-label="Quitar">✕</button></div>
       <div class="row" style="gap:6px;flex-wrap:wrap"><input type="date" data-k="fecha" value="${esc(a.fecha||hoy())}" style="width:150px"><select data-k="moneda" style="width:80px"><option value="USD" ${a.moneda!=="ARS"?"selected":""}>US$</option><option value="ARS" ${a.moneda==="ARS"?"selected":""}>$</option></select><input data-k="monto" inputmode="decimal" value="${a.monto?esc(String(a.monto)):""}" placeholder="Monto" style="width:120px">
       <select data-k="estado">${EST_AD.map(([k,l])=>`<option value="${k}" ${a.estado===k?"selected":""}>${l}</option>`).join("")}</select></div>
       <input data-k="nota" value="${esc(a.nota||"")}" placeholder="Nota (ej: lo aprobó por WhatsApp el 24/11)"></div>`;
@@ -1612,12 +1617,12 @@ function openObra(o,preset){
         $("#ne_wa").onclick=()=>abrirWa(textoInvitacion(nu.inv),"");$("#ne_cp").onclick=()=>copiarTxt(textoInvitacion(nu.inv));$("#ne_fin").onclick=()=>{P.style.display="none"}}}};
     $("#fo").onsubmit=async ev=>{ev.preventDefault();const n=$("#o_nom").value.trim();if(!n)return toast("Falta el nombre");
       let fin=$("#o_fin").value;if($("#o_est").value==="Terminada"&&!fin)fin=hoy();
-      const adics=leerAd();if(adics.some(a=>!a.monto))return toast("A un adicional le falta el monto");
+      const adics=leerAd();if(adics.some(a=>!a.monto))return toast("A un extra le falta el monto");
       const nuevosAprob=adics.filter(a=>a.estado==="aprobado"&&((o.adicionales||[]).find(x=>x.id===a.id)||{}).estado!=="aprobado");
       const {id:_oid,_por:_opor,...oPrev}=o;
       if(await save("obras",o.id,{...oPrev,adicionales:adics,...(()=>{const L=(S.perfiles||[]);if(!S.perfiles)return o.encargados?{encargados:o.encargados,encargado:o.encargado||""}:{encargado:o.encargado||""};
         const ids=[...selEnc].filter(id=>L.some(u=>u.id===id));return {encargados:ids,encargado:ids.map(id=>{const u=L.find(x=>x.id===id);return u.nombre||verUsuario(u)}).join(", ")}})(),nombre:n,estado:$("#o_est").value,fechaInicio:$("#o_ini").value,fechaFin:fin,contratoUsd:num($("#o_usd").value)||0,contratoMoneda:$("#o_cmon").value,...(()=>{const v=$("#o_cli").value;if(!v)return {cliente:"",clienteId:""};if(v.startsWith("txt:"))return {cliente:v.slice(4),clienteId:""};const c=S.cli.find(x=>x.id===v);return {cliente:c?c.nombre:"",clienteId:v}})(),notas:$("#o_not").value.trim(),creado:o.creado})){closeSheet();toast($("#o_est").value==="Terminada"&&o.estado!=="Terminada"?"Obra terminada: quedó en el Histórico":"Obra guardada");
-        if(e&&nuevosAprob.length&&isAdmin()&&confirm(`Se aprobó ${nuevosAprob.length===1?"un adicional":nuevosAprob.length+" adicionales"}. ¿Querés agendar el cobro en la proyección de pagos?`)){const a=nuevosAprob[0];setTimeout(()=>openItemProy(null,{tipo:"ingreso",obra:o.id,concepto:"Adicional: "+a.concepto,rubro:"Pago de cliente",moneda:a.moneda,monto:a.monto,fecha:hoy()}),150)}}};
+        if(e&&nuevosAprob.length&&isAdmin()&&confirm(`Se aprobó ${nuevosAprob.length===1?"un extra":nuevosAprob.length+" extras"}. ¿Querés agendar el cobro en la proyección de pagos?`)){const a=nuevosAprob[0];setTimeout(()=>openItemProy(null,{tipo:"ingreso",obra:o.id,concepto:"Extra: "+a.concepto,rubro:"Pago de cliente",moneda:a.moneda,monto:a.monto,fecha:hoy()}),150)}}};
   });
 }
 
@@ -2251,14 +2256,15 @@ function vLegajo(){
   const rubros=Object.entries(rub).sort((a,b)=>tot(b[1])-tot(a[1]));
   const ultB=S.bit.filter(b=>b.obra===o.id).sort((a,b)=>(bitHasta(b)||"").localeCompare(bitHasta(a)||""));
   const tab=obTab();
+  const ex=extrasDe(o);
   const contratoH=`${sd?`<section class="card" style="border-color:var(--gold);display:flex;flex-direction:column;gap:6px">
-      ${sd.adUsd||sd.adArs?`<div class="row between"><span class="note" style="margin:0">Contrato inicial</span><span>${sd.f(sd.cIni)}</span></div>
-      <div class="row between"><span class="note" style="margin:0">+ Adicionales aprobados (${sd.adN})</span><span class="pos">${sd.adUsd?"+ "+fmtU(sd.adUsd):""}${sd.adUsd&&sd.adArs?" · ":""}${sd.adArs?"+ "+fmt(sd.adArs):""}</span></div>
-      <div class="row between" style="border-top:1px solid var(--line);padding-top:4px"><b>Total de la obra</b><b>${sd.f(sd.c)}${sd.otro?" + "+sd.fo(sd.otro):""}</b></div>`:`<div class="row between"><span class="note" style="margin:0">Contrato</span><b>${sd.f(sd.c)}</b></div>`}
+      <div class="row between"><b>Total de la obra</b><b style="font-family:var(--display);font-size:20px">${sd.f(sd.c)}${sd.otro?" + "+sd.fo(sd.otro):""}</b></div>
+      <div class="row between"><span class="note" style="margin:0">Cotización inicial</span><span>${sd.cIni?sd.f(sd.cIni):"sin cargar"}</span></div>
+      <button type="button" class="exLin" data-obgo="extras"><span class="note" style="margin:0">Extras ›</span><span style="text-align:right">${ex.nAp?`<span class="pos">+ ${ex.ap}</span> <span class="note">(${ex.nAp})</span>`:ex.nPe?"":"No tiene"}${ex.nPe?`${ex.nAp?"<br>":""}<span style="color:var(--warn)">${ex.pe} a confirmar</span> <span class="note">(${ex.nPe})</span>`:""}</span></button>
       <div style="height:8px;background:var(--line,#e5e5e5);border-radius:4px;overflow:hidden"><div style="width:${sd.pct}%;height:100%;background:var(--good)"></div></div>
       <div class="row between note" style="margin:0"><span>Cobrado ${sd.pct}%</span><span>Falta ${100-sd.pct}%</span></div>
       <div class="grid"><div class="card stat"><div class="lbl">Cobrado</div><div class="num pos">${sd.f(Math.round(sd.u))}</div><div class="note">${sd.cobradoNota}</div></div>
-        <div class="card stat"><div class="lbl">Falta cobrar</div><div class="num neg">${sd.f(Math.round(sd.falta))}</div><div class="note">${sd.blue?"≈ "+fmt(sd.faltaArs):""}${sd.faltaOtro?`<br><b class="neg">+ ${sd.fo(sd.faltaOtro)}</b> de adicionales en ${sd.otroLbl}`:""}</div></div></div>
+        <div class="card stat"><div class="lbl">Falta cobrar</div><div class="num neg">${sd.f(Math.round(sd.falta))}</div><div class="note">${sd.blue?"≈ "+fmt(sd.faltaArs):""}${sd.faltaOtro?`<br><b class="neg">+ ${sd.fo(sd.faltaOtro)}</b> de extras en ${sd.otroLbl}`:""}</div></div></div>
       <div class="note" style="margin:0">${sd.blue?`Pesos estimados al blue de hoy (${fmt(sd.blue)}).`:""}${sd.sinU.length?` ⚠ ${sd.sinU.length} cobro${sd.sinU.length>1?"s":""} por ${fmt(sd.sinUArs)} sin dólares asignados: no cuenta${sd.sinU.length>1?"n":""} para el saldo.`:""}</div></section>`:""}`;
   /* en qué se fue la plata: compras, tercerizados y mano de obra por separado */
   const partesH=`<div class="partes" aria-hidden="true">${[[r.gastos-pagT,"var(--gold)"],[pagT,"var(--ink)"],[r.costoJ,"var(--muted)"]].map(([n,c])=>n>0&&egTot>0?`<i style="width:${n/egTot*100}%;background:${c}"></i>`:"").join("")}</div>
@@ -2267,10 +2273,10 @@ function vLegajo(){
   const bitF=b=>`<button class="item" data-edit-bit="${esc(b.id)}"><span class="t">${esc(bitFechaTxt(b))}</span><span class="s">${b.motivo&&b.trabajo!=="si"?esc(b.motivo)+" — ":""}${esc(b.detalle||"")}</span><span class="m">${pillTrab(b.trabajo)}</span></button>`;
   const cab=(t,acc)=>`<div class="row between"><h2>${t}</h2><div class="row">${acc||""}</div></div>`;
   if(tab==="cobros")return cab("Cobros",`<button class="btn sm" id="legPrint">🖨️ Imprimir</button><button class="btn pri sm" data-obmov="ingreso">+ Cobro</button>`)+
-    (sd?contratoH:`<section class="card row between"><span class="note">Esta obra no tiene contrato cargado: por eso no se ve cuánto falta cobrar.</span><button class="btn sm" id="legEdit">Cargar contrato</button></section>`)+
+    (sd?contratoH:`<section class="card row between"><span class="note">Esta obra no tiene cotización cargada: por eso no se ve cuánto falta cobrar.</span><button class="btn sm" id="legEdit">Cargar cotización</button></section>`)+
     `<section class="card"><div class="row between"><h3>Lo que ya cobramos (${ING.length})</h3><b class="pos" style="text-align:right">${fmt(r.cobros)}${r.cobrosU?`<br><span class="note">${fmtU(Math.round(r.cobrosU))}</span>`:""}</b></div>
     ${ING.length?`<div class="list" style="margin-top:8px">${ING.map(linea).join("")}</div>`:`<div class="empty">Todavía no hay cobros cargados para esta obra.</div>`}</section>`+
-    planObraHtml(o,"ingreso")+((o.adicionales||[]).length?adicHtml(o):"");
+    planObraHtml(o,"ingreso")+"";
   if(tab==="pagos"){const PT=S.movs.filter(m=>m.obra===o.id&&m.tipo==="egreso"&&!esMovMO(m)&&esTercM(m)).sort(porF),TP=[...EGR,...PT].sort(porF),fec=S.filt.pagV==="fecha";
     return cab("Pagos",`<button class="btn pri sm" data-obmov="egreso">+ Pago</button>`)+
     `<section class="card"><div class="lbl note">Total gastado en la obra</div><div class="obTot neg">${fmt(egTot)}</div>
@@ -2279,6 +2285,7 @@ function vLegajo(){
     ${!TP.length?`<div class="empty">Todavía no hay pagos cargados para esta obra.</div>`:fec?`<div class="list">${TP.map(linea).join("")}</div>`
       :[...rubros,...(PT.length?[["🤝 Tercerizados",PT]]:[])].map(([k,L])=>`<details class="grpd"><summary><span>${esc(k)} <span class="note">(${L.length})</span></span><b>${fmt(tot(L))}</b></summary><div class="list">${L.map(linea).join("")}</div></details>`).join("")}
     <p class="note" style="margin:8px 0 0">Los sueldos de la gente de la obra están en “Mano de obra”.</p></section>`+planObraHtml(o,"egreso")}
+  if(tab==="extras")return cab("Extras",`<button class="btn pri sm" id="exNew">+ Extra</button>`)+(sd?contratoH.replace(/<button type="button" class="exLin"([^]*?)<\/button>/,(_,x)=>`<div class="exLin"${x.replace("Extras ›","Extras")}</div>`):"")+adicHtml(o);
   if(tab==="mano")return cab("Mano de obra")+`<section class="card" style="border-color:var(--warn)"><div class="row between"><h3>Mano de obra</h3><b class="neg">${fmt(r.costoJ)}</b></div>
     <p class="note" style="margin:2px 0 4px">Lo pagado de verdad en Sueldos a la gente de esta obra (jornaleros y encargado), semana por semana.${MO.estim?` <b style="color:var(--warn)">Las semanas marcadas ESTIMADO no tienen planilla de sueldos: se calculan con jornales × costo del jornal (${fmt(MO.estim)}).</b>`:""}</p>
     ${MO.semanas.map(w=>`<details class="grpd"><summary><span>${w.tipo==="mov"?"Pagos cargados en caja":`Sáb ${esc(fdate(addDias(finSemana(w.hasta),-7)))} al sáb ${esc(fdate(finSemana(w.hasta)))}`} ${w.tipo==="estimado"?`<span class="pill p-warn">ESTIMADO</span>`:w.tipo==="real"?`<span class="pill p-acc">pagado</span>`:""}</span><b style="white-space:nowrap">${fmt(w.monto)}</b></summary><div class="list">${w.per.map(x=>`<div class="item" style="cursor:default"><span class="t">${esc(x.nombre)}</span><span class="m">${fmt(x.monto)}</span></div>`).join("")}</div></details>`).join("")}
@@ -2299,7 +2306,7 @@ function vLegajo(){
     <div class="card stat kpi"><span class="lbl">Resultado</span><span class="num ${r.res<0?"neg":"pos"}">${fmt(r.res)}</span><span class="note">${aUsd(r.res)}</span></div></div>
   <section class="card"><div class="row between"><h3>En qué se gastó</h3><b class="neg">${fmt(egTot)}</b></div>${partesH}
     ${rubros.length?`<p class="note" style="margin:10px 0 2px"><b>Compras y gastos por rubro</b></p>${rubros.map(([k,L])=>`<details class="grpd"><summary><span>${esc(k)} <span class="note">(${L.length})</span></span><b>${fmt(tot(L))}</b></summary><div class="list">${L.map(linea).join("")}</div></details>`).join("")}`:""}</section>
-  ${contratoH}
+  ${sd?contratoH:`<section class="card row between"><span class="note">Extras</span><button class="btn sm" data-obgo="extras">${ex.nAp||ex.nPe?ex.nAp+ex.nPe+" cargados":"No tiene"} ›</button></section>`}
   <section class="card"><div class="row between" style="margin-bottom:8px"><h3>Últimos movimientos</h3></div>
     ${ult.length?`<div class="list">${ult.map(m=>linea(m).replace('<span class="m">',`<span class="m ${m.tipo==="ingreso"?"pos":""}">${m.tipo==="ingreso"?"+ ":"− "}`)).join("")}</div>`:`<div class="empty">Todavía no hay movimientos en esta obra.</div>`}</section>
   <section class="card"><div class="row between" style="margin-bottom:8px"><h3>Bitácora reciente</h3><button class="btn sm" data-obgo="bitacora">Ver toda</button></div>
@@ -2314,8 +2321,8 @@ function bindLegajo(){
   document.querySelectorAll("#view [data-obmov]").forEach(b=>b.onclick=()=>openMov(null,b.dataset.obmov==="ingreso"?{tipo:"ingreso",obra:o.id,categoria:"Pago recibido"}:{tipo:"egreso",obra:o.id}));
   const bb=document.querySelector("#view [data-obbit]");if(bb)bb.onclick=()=>{S.filt.bobra=o.id;S.filt.btipo="";location.hash="bitacora"};
   const pr=$("#legPrint");if(pr)pr.onclick=()=>imprimirHtml(hojaIngresos(o));
-  const an=$("#adNew");if(an)an.onclick=()=>openObra(o);
-  document.querySelectorAll("[data-adic]").forEach(x=>x.onclick=()=>openObra(o));
+  const an=$("#exNew");if(an)an.onclick=()=>openAdic(o);
+  document.querySelectorAll("#view [data-adic]").forEach(x=>x.onclick=()=>openAdic(o,(o.adicionales||[]).find(a=>a.id===x.dataset.adic)));
   document.querySelectorAll("[data-pobra]").forEach(x=>x.onclick=()=>openItemProy(null,{tipo:x.dataset.pobra,obra:o.id}));
   document.querySelectorAll("#view [data-ped]").forEach(x=>x.onclick=()=>openItemProy(proy().items.find(i=>i.id===x.dataset.ped)));
   const s=$("#legSrch");if(s)s.onclick=()=>{S.q={t:o.nombre,desde:"",hasta:"",que:"movs"};location.hash="buscar"};
@@ -2873,7 +2880,7 @@ function menuItems(){
 const SECC={
   inicio:["🏠","Inicio",[["portada","🏠","Pantalla de inicio","Lo del día y accesos rápidos"],["inicio","📊","Resumen del mes","Ingresos, gastos y obras"],["buscar","🔎","Buscar","Cualquier movimiento o dato"]]],
   dinero:["💵","Dinero",[["caja","💵","Cajas y movimientos","Saldos de cada caja"],["cierre","🔒","Apertura y cierre","Cierre diario de cajas"],["usd","💲","Dólares y cambios","Pases y cambios"],["tarjetas","💳","Tarjetas de crédito","Compras y cuotas"],["proyeccion","📈","Proyección de pagos","Qué hay que pagar cada semana"],["fede","👤","Caja de Federico","Ingresos y gastos personales"]],[["pagorem","📄","Pago con remito"]]],
-  obras:["🏗️","Obras",[["obras","🏗️","Obras","Legajos, contratos y adicionales"],["bitacora","📒","Bitácora","Días trabajados y fotos"],["jornales","👷","Jornales","Personas por obra y día"],["presupuestos","📐","Precios y presupuestos","Lista de precios y calculadora"],["posibles","🌱","Posibles clientes","Contactos, presupuestos y carpetas"],["stock","📦","Stock de materiales","Por obra y galpón"],["seguridad","🦺","EPP y otras cosas en obra","Cascos, chalecos y lo que dejamos en cada obra"]],[["newobra","🏗️","Obra"]]],
+  obras:["🏗️","Obras",[["obras","🏗️","Obras","Cobros, pagos, extras y archivos"],["bitacora","📒","Bitácora","Días trabajados y fotos"],["jornales","👷","Jornales","Personas por obra y día"],["presupuestos","📐","Precios y presupuestos","Lista de precios y calculadora"],["posibles","🌱","Posibles clientes","Contactos, presupuestos y carpetas"],["stock","📦","Stock de materiales","Por obra y galpón"],["seguridad","🦺","EPP y otras cosas en obra","Cascos, chalecos y lo que dejamos en cada obra"]],[["newobra","🏗️","Obra"]]],
   personal:["👥","Personal",[["planilla","🧾","Planilla de sueldos","Días, adelantos y botón Pagar"],["sueldos","🧾","Sueldos","Planillas y pagos"],["jornales","👷","Jornales","Personas por obra y día"],["encargados","🦺","Encargados","Accesos y obras a cargo"],["sueldos|emp","🪪","Empleados","Fichas, jornal y sueldo fijo"]],[["newenc","🦺","Encargado"]]],
   empresa:["🏢","Empresa",[["empresa","🏢","Gastos, herramientas y vehículos","Galpón y gastos generales"],["fijos","📌","Gastos fijos","Alquiler, seguros, impuestos y más"],["clientes","🤝","Clientes","Fichas y legajos"],["proveedores","🚚","Proveedores","Compras, facturas y deuda"],["contactos","📇","Contactos","Teléfonos de proveedores, clientes y otros"]],[["newcli","🤝","Cliente"],["newprov","🚚","Proveedor"],["newherr","🛠️","Herramienta"]]],
   admin:["⚙️","Administración",[["@users","👥","Usuarios y contraseñas","Crear, cambiar y compartir accesos"],["@cfg","⚙️","Ajustes","Precios, jornal y saldos"],["@pack","📥","Importar datos","Archivos .json"],["@files","🗂️","Importar archivos de obras","Contratos, planos y más, en un solo paquete"],["@backup","💾","Copia de seguridad","Descargar todo"],["@link","🔗","Link de la app","Compartir por WhatsApp o copiar"]]]};
@@ -3777,7 +3784,7 @@ function hojaIngresos(o){
   <div style="display:flex;justify-content:space-between;align-items:center;border-bottom:2px solid #111;padding-bottom:8px;margin-bottom:10px">
     ${logo?`<img src="${logo}" style="height:46px">`:`<b>SINNER CONSTRUCCIONES</b>`}<div style="text-align:right"><div style="font-size:16px;font-weight:700">Resumen de ingresos</div><div>al ${esc(fdate(hoy()))}</div></div></div>
   <div style="font-size:15px;font-weight:700">${esc(o.nombre)}</div>${o.cliente?`<div>Cliente: ${esc(o.cliente)}</div>`:""}${o.direccion?`<div>${esc(o.direccion)}</div>`:""}
-  ${sd?`<table style="border-collapse:collapse;margin:10px 0;width:100%"><tr>${sd.adUsd||sd.adArs?box("Total de la obra",sd.f(sd.c)+(sd.otro?" + "+sd.fo(sd.otro):""),"Contrato "+sd.f(sd.cIni)+" + adicionales"):box("Contrato",sd.f(sd.c))}${box("Cobrado",sd.f(Math.round(sd.u))+" ("+sd.pct+"%)",sd.cobradoNota)}${box("Falta cobrar",sd.f(Math.round(sd.falta))+(sd.faltaOtro?" + "+sd.fo(sd.faltaOtro):""),sd.blue?"≈ "+fmt(sd.faltaArs)+" al blue "+fmt(sd.blue):"")}</tr></table>`:""}
+  ${sd?`<table style="border-collapse:collapse;margin:10px 0;width:100%"><tr>${sd.adUsd||sd.adArs?box("Total de la obra",sd.f(sd.c)+(sd.otro?" + "+sd.fo(sd.otro):""),"Contrato "+sd.f(sd.cIni)+" + extras"):box("Contrato",sd.f(sd.c))}${box("Cobrado",sd.f(Math.round(sd.u))+" ("+sd.pct+"%)",sd.cobradoNota)}${box("Falta cobrar",sd.f(Math.round(sd.falta))+(sd.faltaOtro?" + "+sd.fo(sd.faltaOtro):""),sd.blue?"≈ "+fmt(sd.faltaArs)+" al blue "+fmt(sd.blue):"")}</tr></table>`:""}
   <table style="border-collapse:collapse;width:100%;margin-top:${sd?0:10}px"><thead><tr style="background:#eee"><th style="${td}">Fecha</th><th style="${td}">Concepto</th><th style="${td}">Caja</th><th style="${tr}">Pesos</th><th style="${tr}">US$</th><th style="${tr}">Cambio</th></tr></thead>
   <tbody>${filas||`<tr><td style="${td}" colspan="6">Sin cobros cargados.</td></tr>`}</tbody>
   <tfoot><tr style="font-weight:700;background:#f6f6f6"><td style="${td}" colspan="3">Total (${L.length} cobro${L.length===1?"":"s"})</td><td style="${tr}">${fmt(r.cobros)}</td><td style="${tr}">${r.cobrosU?fmtU(m2(r.cobrosU)):"—"}</td><td style="${td}"></td></tr></tfoot></table>
@@ -4203,7 +4210,7 @@ function tercHtml(o){if(!isAdmin())return "";const g=gananciaObra(o);
   return `<section class="card" style="display:flex;flex-direction:column;gap:8px;border-color:var(--gold)">
     <div class="row between"><h3>🤝 Ganancia de la obra tercerizada</h3><button class="btn sm" id="tercNew">+ Tercerizado</button></div>
     ${g.misma&&g.cobramos?`<div style="display:flex;flex-direction:column;gap:4px"><span class="note" style="margin:0;font-weight:700">Lo pactado (contratos)</span>
-      ${fila("Cobramos al cliente"+(g.sd&&g.sd.adN?" (con adicionales)":""),g.f(g.cobramos),"pos")}
+      ${fila("Cobramos al cliente"+(g.sd&&g.sd.adN?" (con extras)":""),g.f(g.cobramos),"pos")}
       ${fila("− Pagamos a "+(g.tc.length>1?"los tercerizados":esc(tercNom(g.tc[0].t))),"− "+g.f(g.pagamos),"neg")}
       ${fila("= Nos queda",g.f(g.queda)+` <span class="note">(${g.pctQ}%)</span>`,g.queda<0?"neg":"pos",1)}</div>`
     :`<p class="note" style="margin:0">${!g.cobramos?"Cargá el contrato con el cliente en “Editar datos de la obra” para ver la ganancia pactada.":"El contrato con el cliente y el del tercerizado están en monedas distintas: abajo ves lo real en pesos."}</p>`}
@@ -4363,15 +4370,14 @@ function openTercVinc(o,t){const c=tercCandidatos(o,t),k=tercCalc(o,t);
         busyEnd(true,"Listo");closeSheet();toast(n?`${n} pago${n>1?"s":""} actualizado${n>1?"s":""}`:"Sin cambios")}catch(err){busyEnd(false);toast(errMsg(err))}};
   });
 }
-function adicHtml(o){const ad=adicDe(o),L=[...ad.L].sort((a,b)=>(b.fecha||"").localeCompare(a.fecha||""));
-  const pill=e=>{const x=EST_AD.find(y=>y[0]===e)||EST_AD[0];return `<span class="pill ${x[2]}">${x[1]}</span>`};
-  return `<section class="card"><div class="row between"><h3>Adicionales (${L.length})</h3><button class="btn sm" id="adNew">Editar adicionales</button></div>
-    <p class="note" style="margin:4px 0 8px">Se cargan y editan en “Editar datos de la obra”. Solo los <b>aprobados</b> suman al total.</p>
-    ${L.length?`<div class="list">${L.map(a=>`<button class="item" data-adic="${esc(a.id)}"><span class="t">${esc(a.concepto)}</span><span class="s">${esc(fdate(a.fecha))}${a.nota?" · "+esc(a.nota):""}</span><span class="m">${a.moneda==="USD"?fmtU(a.monto):fmt(a.monto)}<br>${pill(a.estado)}</span></button>`).join("")}</div>
-    ${ad.n?`<div class="row between" style="margin-top:6px"><b>Suman al total</b><b class="pos">${ad.usd?fmtU(ad.usd):""}${ad.usd&&ad.ars?" + ":""}${ad.ars?fmt(ad.ars):""}</b></div>`:""}`:`<div class="empty">Sin adicionales.</div>`}</section>`}
+function adicHtml(o){const L=[...(o.adicionales||[])].sort((a,b)=>(b.fecha||"").localeCompare(a.fecha||"")),x=extrasDe(o);
+  const G=[["aprobado","Aprobados","Suman al total de la obra.",x.ap,"pos"],["presupuestado","A confirmar","Cotizados: todavía no suman al total.",x.pe,""],["rechazado","Rechazados","No suman.","",""]];
+  if(!L.length)return `<section class="card empty"><b style="color:var(--ink)">Esta obra no tiene extras.</b><br>Cuando el cliente pida algo que no estaba en la cotización inicial, cargalo con “+ Extra”.</section>`;
+  return G.map(([k,t,sub,m,c])=>{const E=L.filter(a=>(EST_AD.some(e=>e[0]===a.estado)?a.estado:"presupuestado")===k);return E.length?`<section class="card"><div class="row between"><h3>${t} (${E.length})</h3><b class="${c}">${m}</b></div><p class="note" style="margin:2px 0 8px">${sub}</p>
+    <div class="list">${E.map(a=>`<button class="item" data-adic="${esc(a.id)}"><span class="t">${esc(a.concepto)}</span><span class="s">${esc(fdate(a.fecha))}${a.nota?" · "+esc(a.nota):""}</span><span class="m">${a.moneda==="USD"?fmtU(a.monto):fmt(a.monto)}</span></button>`).join("")}</div></section>`:""}).join("")}
 function openAdic(o,a){const e=!!a;a=a||{fecha:hoy(),moneda:"USD",estado:"presupuestado"};
-  openSheet(`<form id="fad" style="display:flex;flex-direction:column;gap:12px">${sheetHead(e?"Editar adicional":"Nuevo adicional · "+o.nombre)}
-    <label class="f">Trabajo adicional<input id="ad_con" value="${esc(a.concepto||"")}" placeholder="Ej: cerramiento de galería" required></label>
+  openSheet(`<form id="fad" style="display:flex;flex-direction:column;gap:12px">${sheetHead(e?"Editar extra":"Nuevo extra · "+o.nombre)}
+    <label class="f">Trabajo extra<input id="ad_con" value="${esc(a.concepto||"")}" placeholder="Ej: cerramiento de galería" required></label>
     <div class="two"><label class="f">Fecha<input type="date" id="ad_f" value="${esc(a.fecha||hoy())}"></label>
     <label class="f">Monto<span class="row" style="gap:6px"><select id="ad_mon" style="width:90px"><option value="USD" ${a.moneda==="USD"?"selected":""}>US$</option><option value="ARS" ${a.moneda!=="USD"?"selected":""}>$</option></select><input id="ad_m" inputmode="decimal" value="${a.monto?esc(String(a.monto)):""}" required style="flex:1"></span></label></div>
     <label class="f">Estado<select id="ad_est">${EST_AD.map(([k,l])=>`<option value="${k}" ${a.estado===k?"selected":""}>${l}${k==="aprobado"?" (suma al total)":k==="presupuestado"?" (todavía no suma)":" (no suma)"}</option>`).join("")}</select></label>
@@ -4380,12 +4386,12 @@ function openAdic(o,a){const e=!!a;a=a||{fecha:hoy(),moneda:"USD",estado:"presup
     sh.querySelector("[data-close]").onclick=closeSheet;
     const guardar=async L=>{const {id,_por,...r}=o;await db.collection("obras").doc(o.id).set({...r,adicionales:L})};
     if(e)$("#ad_del").onclick=async ev=>{const b=ev.target;if(!b.dataset.sure){b.dataset.sure=1;b.textContent="Tocá de nuevo para borrar";return}
-      try{await guardar((o.adicionales||[]).filter(x=>x.id!==a.id));closeSheet();toast("Adicional borrado")}catch(err){toast(errMsg(err))}};
+      try{await guardar((o.adicionales||[]).filter(x=>x.id!==a.id));closeSheet();toast("Extra borrado")}catch(err){toast(errMsg(err))}};
     $("#fad").onsubmit=async ev=>{ev.preventDefault();const monto=num($("#ad_m").value);if(!monto)return toast("Falta el monto");
       const d={id:a.id||("ad"+Date.now()),concepto:$("#ad_con").value.trim(),fecha:$("#ad_f").value,moneda:$("#ad_mon").value,monto,estado:$("#ad_est").value,nota:$("#ad_nota").value.trim(),creado:a.creado||Date.now()};
       const nuevoAprob=d.estado==="aprobado"&&a.estado!=="aprobado";
-      try{await guardar([...(o.adicionales||[]).filter(x=>x.id!==d.id),d]);closeSheet();toast(d.estado==="aprobado"?"Adicional guardado · suma al total de la obra":"Adicional guardado");
-        if(nuevoAprob&&confirm("¿Querés agendar el cobro de este adicional en la proyección de pagos?"))setTimeout(()=>openItemProy(null,{tipo:"ingreso",obra:o.id,concepto:"Adicional: "+d.concepto,rubro:"Pago de cliente",moneda:d.moneda,monto:d.monto,fecha:hoy()}),150)}
+      try{await guardar([...(o.adicionales||[]).filter(x=>x.id!==d.id),d]);closeSheet();toast(d.estado==="aprobado"?"Extra guardado · suma al total de la obra":"Extra guardado");
+        if(nuevoAprob&&confirm("¿Querés agendar el cobro de este extra en la proyección de pagos?"))setTimeout(()=>openItemProy(null,{tipo:"ingreso",obra:o.id,concepto:"Extra: "+d.concepto,rubro:"Pago de cliente",moneda:d.moneda,monto:d.monto,fecha:hoy()}),150)}
       catch(err){toast(errMsg(err))}};
   })}
 
