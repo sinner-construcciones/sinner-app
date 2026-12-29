@@ -1382,7 +1382,7 @@ function openMov(m,preset){
       $("#wDest").style.display=p?"":"none";if($("#wProv"))$("#wProv").style.display=st.tipo==="egreso"?"":"none";const ingOn=!!$("#m_ingDe")&&st.tipo==="ingreso"&&(isEnc()||$("#m_caja").value===miCaja),ingC=ingOn&&$("#m_ingDe").value;$("#wObra").style.display=p||cb||ingC?"none":"flex";
       if($("#wIngDe")){$("#wIngDe").style.display=ingOn?"":"none";$("#m_ingDeInfo").textContent=ingC?`Entra a tu caja (${miCaja}) y se descuenta solo de la caja ${ingC}.`:"";$("#wComp").style.display=ingC?"flex":"none";if(ingC)$("#wCuenta").style.display="none"}if($("#wPagoDe"))$("#wPagoDe").style.display=st.tipo==="egreso"?"":"none";
       $("#wEmp").style.display=st.tipo==="egreso"&&$("#m_cat").value==="Adelantos de empleados"&&S.emp.length?"":"none";$("#lblCaja").textContent=p?"De la caja":"Caja";
-      $("#wUsdF").style.display=st.enUsd&&!cb&&!usd?"grid":"none";/* los cobros en pesos quedan en pesos (Tami 29/12): el equivalente solo se ve si ya estaba cargado */$("#wUsdRef").style.display=st.tipo==="ingreso"&&+m.usdRef>0&&!usd&&!st.enUsd&&!isEnc()&&!ingC?"":"none";$("#m_monto").readOnly=false;
+      $("#wUsdF").style.display=st.enUsd&&!cb&&!usd?"grid":"none";$("#wUsdRef").style.display=st.tipo==="ingreso"&&!usd&&!st.enUsd&&!isEnc()&&!ingC?"":"none";$("#m_monto").readOnly=false;
       const soloCambio=st.tipo==="cambio";
       $("#wUsdX").style.display=soloCambio||usd?"":"none";$("#lblUsdX").textContent=soloCambio?"Dólares que cambiaste":"Monto en dólares";
       $("#wMonto").style.display=usd?"none":"";$("#lblMonto").textContent=soloCambio?"Pesos que te dieron":st.tipo==="mover"?"Pesos que pasaste":"Monto en pesos";usdInfo();
@@ -2278,8 +2278,8 @@ function vLegajo(){
   const rub={};for(const m of EGR){const k=m.categoria||"Otros";(rub[k]=rub[k]||[]).push(m)}
   const egTot=r.gastos+r.costoJ;
   const linea=m=>{const ing=m.tipo==="ingreso",uR=!m.usd&&+m.usdRef;
-    if(ing){const c=+m.usd,vp=valorPesos(m);
-      return `<button class="item" data-edit-mov="${esc(m.id)}"><span class="t">${esc(m.detalle||m.categoria||"Cobro")}</span><span class="s">${esc(fdate(m.fecha))} · Caja ${esc(m.caja)} · ${c?"en dólares":"en pesos"}</span><span class="m pos">${c?fmtU(m2(c)):fmt(vp)}${c?`<br><span class="note">= ${fmt(vp)}</span>`:uR?`<br><span class="note">= ${fmtU(m2(uR))}</span>`:""}</span></button>`}
+    if(ing){const c=ing&&+m.usd,falta=!c&&!uR&&o.contratoUsd&&!esContratoArs(o),vp=valorPesos(m);
+      return `<button class="item" data-edit-mov="${esc(m.id)}"><span class="t">${esc(m.detalle||m.categoria||"Cobro")}</span><span class="s">${esc(fdate(m.fecha))} · Caja ${esc(m.caja)} · ${c?"en dólares":"en pesos"}${falta?`<br><span style="color:var(--warn)">⚠ Falta poner a cuántos dólares equivale</span>`:""}</span><span class="m pos">${c?fmtU(m2(c)):fmt(vp)}${c?`<br><span class="note">= ${fmt(vp)}</span>`:uR?`<br><span class="note">= ${fmtU(m2(uR))}</span>`:""}</span></button>`}
     const sub=m.usd?" · "+(esUsd(m)?"pagado en dólares":m.cotizacion?"cambio "+fmt(m.cotizacion):""):uR?" · cambio "+fmt(m2(valorPesos(m)/uR)):"";
     const usdTxt=m.usd?`<br><span class="note">${fmtU(m.usd)}</span>`:"";
     return `<button class="item" data-edit-mov="${esc(m.id)}"><span class="t">${esc(m.detalle||m.categoria||"Movimiento")}</span><span class="s">${esc(fdate(m.fecha))} · Caja ${esc(m.caja)}${esc(sub)}</span><span class="m">${fmt(valorPesos(m))}${usdTxt}</span></button>`};
@@ -2298,10 +2298,9 @@ function vLegajo(){
       <div class="row between"><span class="note" style="margin:0">Cotización inicial</span><span>${sd.cIni?sd.f(sd.cIni):"sin cargar"}</span></div>
       <button type="button" class="exLin" data-obgo="extras"><span class="note" style="margin:0">Extras ›</span><span style="text-align:right">${ex.nAp?`<span class="pos">+ ${ex.ap}</span> <span class="note">(${ex.nAp})</span>`:ex.nPe?"":"No tiene"}${ex.nPe?`${ex.nAp?"<br>":""}<span style="color:var(--warn)">${ex.pe} a confirmar</span> <span class="note">(${ex.nPe})</span>`:""}</span></button>
       <div style="height:8px;background:var(--line,#e5e5e5);border-radius:4px;overflow:hidden"><div style="width:${sd.pct}%;height:100%;background:var(--good)"></div></div>
-      <div class="row between"><span class="note" style="margin:0">${sd.ars?"Cobrado":cd.ref?"Cobrado, contado en dólares":"Cobrado en dólares"} (${sd.pct}%)</span><b class="pos">${sd.f(Math.round(sd.u))}</b></div>
-      ${sd.sinU.length?`<div class="row between"><span class="note" style="margin:0">Cobrado en pesos</span><b class="pos">${fmt(sd.sinUArs)}</b></div>`:""}
-      <div class="row between" style="flex-wrap:nowrap;align-items:flex-start"><b>Falta cobrar</b><span style="text-align:right"><b class="neg" style="font-family:var(--display);font-size:20px">${sd.f(Math.round(sd.falta))}</b>${sd.blue?`<br><span class="note">≈ ${fmt(sd.faltaArs)} al blue de hoy (${fmt(sd.blue)})</span>`:""}${sd.faltaOtro?`<br><b class="neg">+ ${sd.fo(sd.faltaOtro)}</b> <span class="note">de extras en ${sd.otroLbl}</span>`:""}${sd.sinU.length?`<br><span class="note">Se cuenta en dólares: los pesos van aparte.</span>`:""}</span></div>
-</section>`:""}`;
+      <div class="row between"><span class="note" style="margin:0">${sd.ars?"Cobrado":"Cobrado, en dólares"} (${sd.pct}%)</span><b class="pos">${sd.f(Math.round(sd.u))}</b></div>
+      <div class="row between" style="flex-wrap:nowrap;align-items:flex-start"><b>Falta cobrar</b><span style="text-align:right"><b class="neg" style="font-family:var(--display);font-size:20px">${sd.f(Math.round(sd.falta))}</b>${sd.blue?`<br><span class="note">≈ ${fmt(sd.faltaArs)} al blue de hoy (${fmt(sd.blue)})</span>`:""}${sd.faltaOtro?`<br><b class="neg">+ ${sd.fo(sd.faltaOtro)}</b> <span class="note">de extras en ${sd.otroLbl}</span>`:""}</span></div>
+      ${sd.sinU.length?`<div class="banner row between" style="gap:10px"><span style="flex:1;min-width:200px">Hay ${fmt(sd.sinUArs)} cobrados en pesos que todavía no se descuentan de lo que falta: hay que poner a cuántos dólares equivalen.</span><button type="button" class="btn sm" data-edit-mov="${esc(sd.sinU[0].id)}">Completar</button></div>`:""}</section>`:""}`;
   /* en qué se fue la plata: compras, tercerizados y mano de obra por separado */
   const partesH=`<div class="partes" aria-hidden="true">${[[r.gastos-pagT,"var(--gold)"],[pagT,"var(--ink)"],[r.costoJ,"var(--muted)"]].map(([n,c])=>n>0&&egTot>0?`<i style="width:${n/egTot*100}%;background:${c}"></i>`:"").join("")}</div>
       <div class="partesL">${[["Compras y gastos",r.gastos-pagT,"var(--gold)",tab==="pagos"?"":"pagos"],...(pagT||tercDe(o).length?[["Tercerizados",pagT,"var(--ink)","terc"]]:[]),["Mano de obra",r.costoJ,"var(--muted)","mano"]].map(([l,n,c,k])=>`<${k?`button type="button" data-obgo="${k}"`:"div"}><span><i style="background:${c}"></i>${l}${k?" ›":""}</span><b>${fmt(n)}</b></${k?"button":"div"}>`).join("")}</div>`;
@@ -3863,7 +3862,7 @@ function hojaIngresos(o){
   <table style="border-collapse:collapse;width:100%;margin-top:${sd?0:10}px"><thead><tr style="background:#eee"><th style="${td}">Fecha</th><th style="${td}">Concepto</th><th style="${td}">Caja</th><th style="${tr}">Pesos</th><th style="${tr}">US$</th><th style="${tr}">Cambio</th></tr></thead>
   <tbody>${filas||`<tr><td style="${td}" colspan="6">Sin cobros cargados.</td></tr>`}</tbody>
   <tfoot><tr style="font-weight:700;background:#f6f6f6"><td style="${td}" colspan="3">Total (${L.length} cobro${L.length===1?"":"s"})</td><td style="${tr}">${fmt(r.cobros)}</td><td style="${tr}">${r.cobrosU?fmtU(m2(r.cobrosU)):"—"}</td><td style="${td}"></td></tr></tfoot></table>
-  ${sd&&sd.sinU.length?`<div style="margin-top:8px;color:#555">Lo que falta cobrar se cuenta en dólares. Los ${fmt(sd.sinUArs)} cobrados en pesos van aparte.</div>`:""}
+  ${sd&&sd.sinU.length?`<div style="margin-top:8px;color:#8a5a00">${sd.sinU.length} cobro${sd.sinU.length>1?"s":""} por ${fmt(sd.sinUArs)} sin dólares asignados: no se descuenta${sd.sinU.length>1?"n":""} del contrato.</div>`:""}
   <div style="margin-top:14px;font-size:10px;color:#777">Generado el ${esc(fdate(hoy()))} · Sinner Construcciones</div></div>`}
 /* imprimir: window.print() tiene que llamarse en el mismo toque del botón (el iPhone, con la app instalada, bloquea la impresión si llega con demora);
    lo que se imprime se saca recién cuando termina la impresión (afterprint), no a los 500 ms */
