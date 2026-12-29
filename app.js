@@ -188,7 +188,7 @@ function saldoObra(o,r){const ad=adicDe(o);if(!o.contratoUsd&&!ad.usd&&!ad.ars)r
 const aUsd=n=>{const b=num(S.cfg.cotizacion);return b?"≈ "+fmtU(Math.round(n/b)):""};
 
 /* ---------- navegación ---------- */
-const VERSION="29/12 14:41";
+const VERSION="29/12 14:42";
 const VIEWS=["tarjetas","usd","fede","portada","inicio","cierre","empresa","sueldos","legajo","clientes","cliente","proveedores","proveedor","contactos","archivos","caja","jornales","bitacora","obras","presupuestos","buscar","encargados","proyeccion","agenda","sec-inicio","sec-dinero","sec-obras","sec-personal","sec-empresa","sec-admin","ms","msd","general","pronto","stock","posibles","posible","fijos","planilla","seguridad"];
 const VIEWS_ENC=["portada","inicio","caja","cierre","jornales","bitacora","agenda","stock"];
 /* "bitacora" = tercerizado: solo carga la bitácora (con fotos) de sus obras y usa la agenda. Para el resto de la app cuenta como encargado */
@@ -245,10 +245,9 @@ function vInicio(){
   const falt=act.filter(o=>!bitEn(o.id,hoyS)&&!sabLibre(o.id,hoyS));
   return importBanner()+`
   <div class="row between"><h2>Hola, ${esc(S.perfil?.nombre||"")}</h2><span class="note">${esc(dlabel(hoyS))}</span></div>
-  <section class="card"><div class="row between" style="margin-bottom:10px"><h3>Saldo de cajas</h3><button class="btn sm" data-go="caja">Ver caja</button></div>
-    <div class="grid">${CAJAS.map(c=>{const s=saldoCaja(c),su=saldoUsd(c);return `<div class="stat"><div class="lbl">${c}</div>${su?`<div class="num" style="font-size:16px">${fmtU(su)}</div>`:""}<div class="num ${s<0?"neg":""}">${fmt(s)}</div></div>`}).join("")}</div>
-    <p class="note" style="margin:10px 0 0">Saldos según lo cargado en la app. ${S.cfg.cajasDesde?"Desde el "+esc(fdate(S.cfg.cajasDesde))+", con su saldo inicial.":""}</p>
-  </section>
+  <div class="row between"><h3>Saldo de cajas</h3><button class="btn sm" data-go="caja">Ver cajas</button></div>
+  ${cajasGrid()}
+  <p class="note" style="margin:-6px 0 0">Saldos según lo cargado en la app. ${S.cfg.cajasDesde?"Desde el "+esc(fdate(S.cfg.cajasDesde))+", con su saldo inicial.":""}</p>
   <section class="card"><h3 style="margin-bottom:10px">Este mes · ${esc(mlabel(mes))}</h3>
     <div class="grid">
       <div class="stat"><div class="lbl">Entró</div><div class="num pos">${fmt(ing)}</div></div>
@@ -278,6 +277,24 @@ function cargadoPor(m){if(!m||!m._por)return "";
   if(!u)return isEnc()?"Administración":"";
   if(!u.usuario&&/^admin$/i.test(String(u.nombre||"").trim()))return "Tami";
   const n=String(u.nombre||verUsuario(u)||"").trim();return n==="anatapia"?"Ana":n.charAt(0).toUpperCase()+n.slice(1)}
+/* estética de las cajas (29/12): tarjeta de cada caja, encabezado oscuro con el saldo y movimientos con ícono */
+const pesosSg=n=>{n=Math.round(+n||0);return n<0?"− "+fmt(-n):fmt(n)};
+const pesosSgU=n=>+n<0?"− "+fmtU(-n):fmtU(n);
+const cajaIni=c=>`<span class="cjIni" aria-hidden="true">${esc(String(c||"?").charAt(0).toUpperCase())}</span>`;
+function cajaUltMov(c){let u="";for(const m of S.movs)if((m.caja===c||m.cajaDestino===c)&&(m.fecha||"")>u&&m.fecha<=hoy())u=m.fecha;return u}
+function cajasGrid(){return `<div class="cjGrid">${CAJAS.map(c=>{const {ars,usd}=saldos(c),u=cajaUltMov(c);
+  return `<button type="button" class="cjCard" data-caja="${esc(c)}"><span class="cjTop">${cajaIni(c)}<b>${esc(c)}</b><span class="cjFl" aria-hidden="true">›</span></span>
+    <span class="cjSal ${ars<0?"neg":""}">${pesosSg(ars)}</span>${usd?`<span class="cjUsd ${usd<0?"neg":""}">${pesosSgU(usd)}</span>`:""}
+    <span class="cjPie">${u?`Último movimiento: ${u===hoy()?"hoy":esc(fdate(u).slice(0,5))}`:"Sin movimientos"}</span></button>`}).join("")}</div>`}
+/* lo que entró y salió en pesos de una caja (sin caja = todas: los pases entre cajas se compensan) */
+function flujoCaja(L,c){let ent=0,sal=0;for(const m of L){const x=c?efecto(m,c)[0]:CAJAS.reduce((a,k)=>a+efecto(m,k)[0],0);if(x>0)ent+=x;else sal-=x}return {ent,sal}}
+function cajaHero(c,L,per){const {ars,usd}=c?saldos(c):CAJAS.reduce((a,k)=>{const x=saldos(k);return {ars:a.ars+x.ars,usd:a.usd+x.usd}},{ars:0,usd:0}),{ent,sal}=flujoCaja(L,c),ct=c&&cuentasDe(c).length?Object.entries(saldosCuentas(c)):[];
+  return `<section class="cjHero"><div class="cjTop">${c?cajaIni(c):""}<span>${c?"Caja "+esc(c):"Total de todas las cajas"}</span></div>
+    <div class="cjSaldos"><div class="${ars<0?"neg":""}"><small>En pesos</small><b>${pesosSg(ars)}</b></div>${usd||CAJAS_GENERALES.includes(c)?`<div class="${usd<0?"neg":""}"><small>En dólares</small><b>${pesosSgU(usd)}</b></div>`:""}</div>
+    ${ct.length?`<div class="cjCtas">${ct.map(([k,x])=>`<span>${esc(k)} <b>${pesosSg(x)}</b></span>`).join("")}</div>`:""}
+    <div class="cjFlujo"><div><small>Entró ${per}</small><b class="pos">${pesosSg(ent)}</b></div><div><small>Salió ${per}</small><b>${pesosSg(sal)}</b></div></div></section>`}
+const IC_MOV={ent:'<path d="M12 5v14M6 13l6 6 6-6"/>',sal:'<path d="M12 19V5M6 11l6-6 6 6"/>',pase:'<path d="M4 9h15l-4-4M20 15H5l4 4"/>',tarj:'<rect x="3" y="6" width="18" height="12" rx="2"/><path d="M3 10.5h18"/>'};
+const icMov=k=>`<span class="mvIc ${k}" aria-hidden="true">${k==="cambio"?"US$":`<svg viewBox="0 0 24 24">${IC_MOV[k]}</svg>`}</span>`;
 function vCaja(){
   const f=S.filt;
   const meses=[...new Set(S.movs.map(m=>(m.fecha||"").slice(0,7)).filter(Boolean).concat(hoy().slice(0,7)))].sort().reverse();
@@ -286,41 +303,44 @@ function vCaja(){
   if(encM==="caja")L=L.filter(m=>m.caja===miC||m.cajaDestino===miC);
   else if(encM==="obras"){const ids=new Set(S.obras.map(o=>o.id));L=L.filter(m=>m.tipo==="egreso"&&ids.has(m.obra))}
   else if(f.caja!=="Todas")L=L.filter(m=>m.caja===f.caja||m.cajaDestino===f.caja);
+  const Lper=L;
   const nrm=x=>String(x||"").toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g,"");
   const qw=nrm(f.cq).split(/\s+/).filter(Boolean);
   if(qw.length)L=L.filter(m=>{const txt=nrm([m.detalle,m.categoria,obraNombre(m.obra),m.caja,m.cajaDestino,m.rubroPersonal,m.proveedor,fdate(m.fecha),m.monto,fmt(m.monto),m.usd?"usd "+m.usd:"","cargado por "+cargadoPor(m)].join(" "));
     return qw.every(w=>txt.includes(w)||txt.replace(/\./g,"").includes(w.replace(/[.$]/g,"")))});
   L=[...L].sort((a,b)=>(b.fecha||"").localeCompare(a.fecha||"")||(b.creado||0)-(a.creado||0));
-  const sel=f.caja!=="Todas"?saldoCaja(f.caja):CAJAS.reduce((a,c)=>a+saldoCaja(c),0);
-  const selU=f.caja!=="Todas"?saldoUsd(f.caja):CAJAS.reduce((a,c)=>a+saldoUsd(c),0);
-  let html="",last="";
+  let html="",last=null;
+  const cSel=encM?(encM==="caja"?miC:""):(f.caja!=="Todas"?f.caja:"");
   for(const m of L){
-    if(m.fecha!==last){html+=`<div class="day">${esc(dlabel(m.fecha))}</div>`;last=m.fecha}
+    if(m.fecha!==last){const d=flujoCaja(L.filter(x=>x.fecha===m.fecha),cSel);
+      html+=`${last===null?"":"</div>"}<div class="mvDia"><b>${esc(dlabel(m.fecha))}</b><span>${d.ent?`<i class="pos">+ ${fmt(d.ent)}</i>`:""}${d.sal?`<i>− ${fmt(d.sal)}</i>`:""}</span></div><div class="list">`;last=m.fecha}
     const pase=m.tipo==="pase";
     const cRef=encM?miC:f.caja;
     let sign=m.tipo==="ingreso"?1:-1; if(pase&&cRef!=="Todas")sign=m.cajaDestino===cRef?1:-1;
     const cb=m.tipo==="cambio",mv=m.tipo==="mover";
     const t=mv?`${esc(m.cuentaDe||"Efectivo")} → ${esc(m.cuentaA||"Efectivo")}`:cb?`Cambio US$ ${fmtN(m.usd)} → pesos`:pase?`Pase ${esc(m.caja)} → ${esc(m.cajaDestino)}`:esc(m.detalle||m.categoria||"Movimiento");
-    const s=mv?`${esc(m.caja)} · movimiento entre cuentas${m.comision?` · comisión ${fmt(m.comision)}`:""}${m.detalle?" · "+esc(m.detalle):""}`:cb?`${esc(m.caja)} · a ${fmt(m.cotizacion||m.monto/m.usd)} por dólar${m.detalle?" · "+esc(m.detalle):""}`:pase?esc(m.detalle||"")+(m.comprobante?" · 📎":""):`${esc(m.caja)} · ${esc(obraNombre(m.obra))}${m.categoria?" · "+esc(m.categoria):""}${m.usd&&!esUsd(m)?" · "+fmtU(m.usd)+(m.cotizacion?" a "+fmt(m.cotizacion):"")+(m.lugarCambio?" ("+esc(m.lugarCambio)+")":""):""}`;
+    const cj=m.caja===cSel?"":esc(m.caja)+" · ";
+    const s=mv?`${cj}movimiento entre cuentas${m.comision?` · comisión ${fmt(m.comision)}`:""}${m.detalle?" · "+esc(m.detalle):""}`:cb?`${cj}a ${fmt(m.cotizacion||m.monto/m.usd)} por dólar${m.detalle?" · "+esc(m.detalle):""}`:pase?esc(m.detalle||"")+(m.comprobante?" · 📎":""):`${cj}${esc(obraNombre(m.obra))}${m.categoria?" · "+esc(m.categoria):""}${m.usd&&!esUsd(m)?" · "+fmtU(m.usd)+(m.cotizacion?" a "+fmt(m.cotizacion):"")+(m.lugarCambio?" ("+esc(m.lugarCambio)+")":""):""}`;
     const ctTxt=!mv&&(m.cuenta&&m.cuenta!=="Efectivo"||m.cuentaDest&&m.cuentaDest!=="Efectivo")?` · ${esc(m.cuenta&&m.cuenta!=="Efectivo"?m.cuenta:"")}${m.cuentaDest&&m.cuentaDest!=="Efectivo"?" → "+esc(m.cuentaDest):""}`:"";
     const tcTxt=m.pago==="tarjeta"?` · 💳 ${esc(m.tarjeta||"Tarjeta")}${+m.cuotas>1?" en "+m.cuotas+" cuotas":""} (no sale de la caja)`:"";
     const montoTxt=mv?`<span class="note">${fmt(m.monto)}</span>`:m.pago==="tarjeta"?`<span class="note">💳 ${fmt(m.monto)}</span>`:cb?`+ ${fmt(m.monto)}<br><span class="note">− ${fmtU(m.usd)}</span>`:esUsd(m)?`${pase&&cRef==="Todas"?"":sign>0?"+ ":"− "}${fmtU(m.usd)}`:`${pase&&cRef==="Todas"?"":sign>0?"+ ":"− "}${fmt(m.monto)}`;
-    html+=`<button class="item" data-edit-mov="${esc(m.id)}"><span class="t">${t}</span><span class="s">${s}${ctTxt}${tcTxt}${cargadoPor(m)?`<br>👤 Cargado por ${esc(cargadoPor(m))}`:""}</span>
+    const ic=mv?"pase":m.pago==="tarjeta"?"tarj":cb?"cambio":pase&&!cSel?"pase":sign>0?"ent":"sal";
+    html+=`<button class="item mv" data-edit-mov="${esc(m.id)}">${icMov(ic)}<span class="t">${t}</span><span class="s">${s}${ctTxt}${tcTxt}${cargadoPor(m)?`<br>👤 Cargado por ${esc(cargadoPor(m))}`:""}</span>
       <span class="m" style="color:${cb||pase&&cRef==="Todas"?"var(--muted)":sign>0?"var(--good)":"var(--ink)"}">${montoTxt}</span></button>`;
   }
-  const enc=isEnc();
-  return `<div class="row between"><h2>${enc?"Mis gastos":"Caja"}</h2>${dl&&!enc?`<button class="btn sm" id="expMov">Descargar CSV</button>`:""}</div>
+  if(L.length)html+="</div>";
+  const enc=isEnc(),per=f.mes==="todo"?"en total":f.mes===hoy().slice(0,7)?"este mes":"en "+esc(mlabel(f.mes));
+  return `<div class="row between"><h2>${enc?"Mis gastos":"Cajas"}</h2>${dl&&!enc?`<button class="btn sm" id="expMov">Descargar CSV</button>`:""}</div>
   ${!enc&&!S.cfg.catsV2&&S.movs.length?`<div class="card row between" style="gap:8px;border-color:var(--gold)"><span><b>Categorías nuevas de gastos</b><br><span class="note" style="margin:0">Pasá los gastos que ya estaban cargados a las categorías nuevas. Antes de hacer nada te muestra qué cambia.</span></span><button class="btn sm pri" id="catMig">Pasar ${cambiosCategorias().length} gastos</button></div>`:""}
   ${enc?`<div class="seg" style="max-width:420px"><button type="button" data-encv="caja" aria-pressed="${encM==="caja"}">Mi caja (${esc(miC||"sin asignar")})</button><button type="button" data-encv="obras" aria-pressed="${encM==="obras"}">Gastos de mis obras</button></div>
-  <p class="note" style="margin:0">${encM==="caja"?`Saldo de tu caja: <b>${fmt(saldoCaja(miC))}</b>. Ves todo lo que entra y sale de tu caja.`:"Todos los gastos de tus obras, de cualquier caja. Solo podés corregir lo que cargaste vos."}</p>`:""}
-  <label class="f">Buscar<input id="cajaQ" type="search" value="${esc(f.cq||"")}" placeholder="Ej: contenedor, Dick Haus, adelanto Yoni, 85000, Santa Rosa"></label>
+  ${encM==="caja"?(miC?cajaHero(miC,Lper,per):""):`<p class="note" style="margin:0">Todos los gastos de tus obras, de cualquier caja. Solo podés corregir lo que cargaste vos.</p>`}`:`
+  ${cSel?`<div class="chips">${["Todas",...CAJAS].map(c=>`<button class="chip" aria-pressed="${f.caja===c}" data-caja="${c}">${c==="Todas"?"‹ Todas":c}</button>`).join("")}</div>`:""}
+  ${cajaHero(cSel,Lper,per)}${cSel?"":cajasGrid()}`}
+  <h3 class="mvTit">Movimientos</h3>
+  <div class="mvFil"><input id="cajaQ" type="search" aria-label="Buscar movimientos" value="${esc(f.cq||"")}" placeholder="🔎 Buscar por detalle, obra o monto">
+    <select id="mesSel" aria-label="Mes"><option value="todo" ${f.mes==="todo"?"selected":""}>Todos los meses</option>${meses.map(m=>`<option value="${m}" ${f.mes===m?"selected":""}>${esc(mlabel(m))}</option>`).join("")}</select></div>
   ${qw.length?`<p class="note" style="margin:0">${L.length} resultado${L.length===1?"":"s"}${L.length?` · salidas ${fmt(L.filter(m=>m.tipo==="egreso").reduce((a,m)=>a+(+m.monto||0),0))} · entradas ${fmt(L.filter(m=>m.tipo==="ingreso").reduce((a,m)=>a+(+m.monto||0),0))}`:""}. Mirando ${f.mes==="todo"?"todos los meses":esc(mlabel(f.mes))}${f.caja!=="Todas"&&!enc?" de la caja "+esc(f.caja):""}.</p>`:""}
-  <div class="chips" ${enc?'style="display:none"':""}>${["Todas",...CAJAS].map(c=>`<button class="chip" aria-pressed="${f.caja===c}" data-caja="${c}">${c}</button>`).join("")}</div>
-  <div class="row between">
-    <label class="f" style="flex:1;min-width:160px">Mes<select id="mesSel"><option value="todo" ${f.mes==="todo"?"selected":""}>Todos</option>${meses.map(m=>`<option value="${m}" ${f.mes===m?"selected":""}>${esc(mlabel(m))}</option>`).join("")}</select></label>
-    <div class="stat card" style="padding:8px 12px;${enc?"display:none":""}"><div class="lbl">Saldo ${f.caja==="Todas"?"total":esc(f.caja)}</div>${CAJAS_GENERALES.includes(f.caja)?`<div class="note" style="margin:2px 0 0">En pesos</div><div class="num ${sel<0?"neg":""}">${fmt(sel)}</div><div class="note" style="margin:2px 0 0">En dólares</div><div class="num ${selU<0?"neg":""}" style="font-size:18px">${fmtU(selU||0)}</div>`:`<div class="num ${sel<0?"neg":""}">${fmt(sel)}</div>${selU?`<div class="num ${selU<0?"neg":""}" style="font-size:18px">${fmtU(selU)}</div>`:""}`}${f.caja!=="Todas"&&cuentasDe(f.caja).length?`<div class="note" style="margin-top:4px">${Object.entries(saldosCuentas(f.caja)).map(([k,x])=>`${esc(k)}: <b>${fmt(x)}</b>`).join("<br>")}</div>`:""}</div>
-  </div>
-  <div class="list">${html||`<div class="empty">${qw.length?"Nada coincide con la búsqueda. Probá con otra palabra o elegí “Todos” en Mes.":`No hay movimientos ${f.mes==="todo"?"":"en "+esc(mlabel(f.mes))}.`} ${qw.length?"":"Tocá “+ Movimiento” para cargar el primero."}</div>`}</div>
+  ${html?`<div class="mvs">${html}</div>`:`<div class="card empty">${qw.length?"Nada coincide con la búsqueda. Probá con otra palabra o elegí “Todos” en Mes.":`No hay movimientos ${f.mes==="todo"?"":"en "+esc(mlabel(f.mes))}.`} ${qw.length?"":"Tocá “+ Movimiento” para cargar el primero."}</div>`}
   <div class="fab">${enc?`<button class="btn" data-new="ing">+ Ingreso</button>`:""}<button class="btn pri" data-new="mov">${enc?"+ Gasto":"+ Movimiento"}</button></div>`;
 }
 
@@ -1070,7 +1090,7 @@ function bindView(v){
   V.querySelectorAll("[data-edit-obra]").forEach(b=>b.onclick=()=>irObra(b.dataset.editObra,b.dataset.tab||"resumen"));
   const oq=V.querySelector("#obraQ");if(oq){const ir=()=>{const t=nrmTxt(oq.value);if(!t)return;const o=S.obras.find(x=>nrmTxt(x.nombre)===t)||(S.obras.filter(x=>nrmTxt(x.nombre).includes(t)).length===1?S.obras.find(x=>nrmTxt(x.nombre).includes(t)):null);if(o){S.legObra=o.id;location.hash="legajo"}};
     oq.onchange=ir;oq.onkeydown=e=>{if(e.key==="Enter")ir()}}
-  V.querySelectorAll("[data-caja]").forEach(b=>b.onclick=()=>{S.filt.caja=b.dataset.caja;render()});
+  V.querySelectorAll("[data-caja]").forEach(b=>b.onclick=()=>{S.filt.caja=b.dataset.caja;if(cur()==="caja")render();else location.hash="caja";$("main").scrollTop=0;const ch=$("#view .chips .chip[aria-pressed=true]");if(ch)ch.parentElement.scrollLeft=ch.offsetLeft-ch.parentElement.offsetLeft-60});
   V.querySelectorAll("[data-encv]").forEach(b=>b.onclick=()=>{S.filt.encv=b.dataset.encv;render()});
   V.querySelectorAll("[data-oh]").forEach(b=>b.onclick=()=>{S.filt.oh=b.dataset.oh;render()});
   V.querySelectorAll("[data-bobra]").forEach(b=>b.onclick=()=>{S.filt.bobra=b.dataset.bobra;S.filt.btipo="";render()});
@@ -1922,7 +1942,7 @@ function vInicioEnc(){
   const ult=S.movs.filter(m=>m.caja===S.perfil?.caja||m.cajaDestino===S.perfil?.caja).sort((a,b)=>(b.fecha||"").localeCompare(a.fecha||"")||(b.creado||0)-(a.creado||0)).slice(0,5);
   return `<div class="row between"><h2>Hola, ${esc(S.perfil?.nombre||"")}</h2><span class="note">${esc(dlabel(hoyS))}</span></div>
   <div class="grid"><button class="btn pri" data-new="mov" style="padding:16px">+ Gasto</button><button class="btn pri" data-new="jor" style="padding:16px">+ Jornales</button><button class="btn pri" data-new="bit" style="padding:16px">+ Bitácora</button></div>
-  ${S.perfil?.caja?`<section class="card"><div class="row between"><h3>Saldo de tu caja (${esc(S.perfil.caja)})</h3><span class="num ${saldoCaja(S.perfil.caja)<0?"neg":""}" style="font-size:22px;font-weight:800">${fmt(saldoCaja(S.perfil.caja))}</span></div></section>`:""}
+  ${S.perfil?.caja?cajaHero(S.perfil.caja,S.movs.filter(m=>(m.fecha||"").startsWith(hoyS.slice(0,7))),"este mes"):""}
   <section class="card"><h3 style="margin-bottom:10px">Bitácora de hoy</h3>
     ${mias.length?`<div class="list">${mias.map(o=>{const b=bitEn(o.id,hoyS);
       return `<button class="item" data-bit-new="${esc(o.id)}"><span class="t">${esc(o.nombre)}</span><span class="s">${b?"Cargada":"Tocá para cargar"}</span><span class="m">${b?pillTrab(bitT(b,hoyS)):`<span class="pill ${sabLibre(o.id,hoyS)?`p-mut">Sábado libre`:`p-warn">Falta cargar`}</span>`}</span></button>`}).join("")}</div>`:`<div class="empty">No hay obras en curso.</div>`}</section>
@@ -2998,11 +3018,12 @@ function vCierre(){
 function tablaCierre(cajas,f,soloVer){
   return `<div class="grid" style="grid-template-columns:repeat(auto-fill,minmax(260px,1fr))">${cajas.map(c=>{const d=datosCierre(c,f),ya=S.cierres.find(x=>x.caja===c&&x.fecha===f);
     return `<section class="card" data-ci="${esc(c)}" style="display:flex;flex-direction:column;gap:6px">
-      <div class="row between"><h3>Caja ${esc(c)}</h3>${ya?`<span class="pill p-good">Cerrada</span>`:`<span class="pill p-warn">Abierta</span>`}</div>
+      <div class="row between"><span class="cjTop">${cajaIni(c)}<b>${esc(c)}</b></span>${ya?`<span class="pill p-good">Cerrada</span>`:`<span class="pill p-warn">Abierta</span>`}</div>
       <table><tbody><tr><td>Apertura</td><td>${fmt(d.apertura)}</td></tr>
         <tr><td>Entradas${d.cant?` <span class="note">(${d.cant} mov.)</span>`:""}</td><td style="color:var(--good)">${d.ent?"+ "+fmt(d.ent):"—"}</td></tr>
         <tr><td>Salidas</td><td>${d.sal?"− "+fmt(d.sal):"—"}</td></tr></tbody>
-        <tfoot><tr><td>Debería haber</td><td>${fmt(d.teorico)}</td></tr></tfoot></table>
+        </table>
+      <div class="cjDebe"><span>Debería haber</span><b class="${d.teorico<0?"neg":""}">${pesosSg(d.teorico)}</b></div>
       <label class="f">Pesos contados (lo que hay de verdad)<input data-cont inputmode="decimal" value="${ya?ya.contado:((S.ciDraft||{})[c+f]||{}).a||""}" placeholder="${Math.round(d.teorico)}" ${soloVer?"disabled":""}></label>
       ${d.conUsd||ya?.contadoUsd!=null&&ya?.teoricoUsd?`<div class="row between note" style="margin:0"><span>Dólares: apertura ${fmtU(d.aperturaUsd)}</span><b>Debería haber ${fmtU(d.teoricoUsd)}</b></div>
       <label class="f">Dólares contados<input data-contu inputmode="decimal" value="${ya&&ya.contadoUsd!=null?ya.contadoUsd:((S.ciDraft||{})[c+f]||{}).u||""}" placeholder="${d.teoricoUsd}" ${soloVer?"disabled":""}></label>
