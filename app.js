@@ -189,7 +189,7 @@ const aUsd=n=>{const b=num(S.cfg.cotizacion);return b?"≈ "+fmtU(Math.round(n/b
 
 /* ---------- navegación ---------- */
 const VERSION="29/12 15:12";
-const VIEWS=["tarjetas","usd","fede","portada","inicio","cierre","empresa","sueldos","legajo","clientes","cliente","proveedores","proveedor","contactos","archivos","caja","jornales","bitacora","obras","presupuestos","buscar","encargados","proyeccion","agenda","sec-inicio","sec-dinero","sec-obras","sec-personal","sec-empresa","sec-admin","ms","msd","general","pronto","stock","posibles","posible","fijos","planilla","seguridad"];
+const VIEWS=["tarjetas","usd","fede","portada","inicio","cierre","empresa","sueldos","legajo","clientes","cliente","proveedores","proveedor","contactos","archivos","caja","jornales","bitacora","obras","presupuestos","buscar","encargados","proyeccion","agenda","sec-inicio","sec-dinero","sec-obras","sec-personal","sec-empresa","sec-admin","ms","msd","general","pronto","stock","posibles","posible","fijos","planilla","seguridad","informes"];
 const VIEWS_ENC=["portada","inicio","caja","cierre","jornales","bitacora","agenda","stock"];
 /* "bitacora" = tercerizado: solo carga la bitácora (con fotos) de sus obras y usa la agenda. Para el resto de la app cuenta como encargado */
 const esBit=()=>S.rol==="bitacora";
@@ -228,7 +228,7 @@ function render(){
   else if(S.stale) top=`<div class="banner">Todavía no se pudo traer la información. Revisá la conexión; lo que ves puede estar desactualizado.</div>`;
   const sc=!enc&&!v.startsWith("sec-")?seccionDe(v):null;
   if(sc)top+=`<button class="btn sm" data-secback="${sc}" style="margin-bottom:6px;width:auto;align-self:flex-start;justify-self:start">‹ ${esc(SECC[sc][1])}</button>`;
-  el.innerHTML = top + ({archivos:vArchivos,tarjetas:vTarjetas,fijos:vFijos,planilla:vPlanilla,usd:vUsd,fede:vFede,cierre:vCierre,portada:vPortada,inicio:enc?vInicioEnc:vInicio,caja:vCaja,jornales:vJornales,bitacora:vBitacora,obras:vObras,presupuestos:vPresupuestos,buscar:vBuscar,"sec-inicio":()=>vSeccion("inicio"),"sec-dinero":()=>vSeccion("dinero"),"sec-obras":()=>vSeccion("obras"),"sec-personal":()=>vSeccion("personal"),"sec-empresa":()=>vSeccion("empresa"),"sec-admin":()=>vSeccion("admin"),ms:vMS,msd:vMSD,general:vGeneral,pronto:vPronto,stock:vStock,seguridad:vSeguridad,encargados:vEncargados,proyeccion:vProyeccion,agenda:vAgenda,empresa:vEmpresa,sueldos:vSueldos,legajo:vLegajo,posibles:vPosibles,posible:vPosible,clientes:vClientes,cliente:vCliente,proveedores:vProveedores,proveedor:vProveedor,contactos:vContactos}[v])();
+  el.innerHTML = top + ({informes:vInformes,archivos:vArchivos,tarjetas:vTarjetas,fijos:vFijos,planilla:vPlanilla,usd:vUsd,fede:vFede,cierre:vCierre,portada:vPortada,inicio:enc?vInicioEnc:vInicio,caja:vCaja,jornales:vJornales,bitacora:vBitacora,obras:vObras,presupuestos:vPresupuestos,buscar:vBuscar,"sec-inicio":()=>vSeccion("inicio"),"sec-dinero":()=>vSeccion("dinero"),"sec-obras":()=>vSeccion("obras"),"sec-personal":()=>vSeccion("personal"),"sec-empresa":()=>vSeccion("empresa"),"sec-admin":()=>vSeccion("admin"),ms:vMS,msd:vMSD,general:vGeneral,pronto:vPronto,stock:vStock,seguridad:vSeguridad,encargados:vEncargados,proyeccion:vProyeccion,agenda:vAgenda,empresa:vEmpresa,sueldos:vSueldos,legajo:vLegajo,posibles:vPosibles,posible:vPosible,clientes:vClientes,cliente:vCliente,proveedores:vProveedores,proveedor:vProveedor,contactos:vContactos}[v])();
   bindView(v);pintarObraBar();
   $("main").scrollTop = render.lastV===v? $("main").scrollTop : 0; render.lastV=v;
 }
@@ -409,7 +409,7 @@ function vBitacora(){
     <div class="grid">${stat("si","Trabajados","pos")}${stat("parcial","Parciales","")}${stat("no","No trabajados","neg")}${stat("sin","Sin registro","")}</div>
     ${tip?`<button class="btn sm" data-btipo="">Ver todos los días ✕</button>`:`<div class="note" style="margin:0">Tocá un número para ver esos días.</div>`}
     </section>`:""}
-  ${isEnc()&&soportaPush()&&S.avisos&&S.avisos!=="on"?`<div class="note row" style="gap:8px;align-items:center;margin:0">🔔 Activá los avisos y la app te recuerda a las 20:00 si te falta cargar el día. <button class="btn sm" data-go="agenda">Activar en Agenda</button></div>`:""}
+  ${isEnc()&&soportaPush()&&S.avisos&&S.avisos!=="on"?`<div class="note row" style="gap:8px;align-items:center;margin:0">🔔 Activá los avisos y la app te recuerda a las 16:30 si te falta cargar el día. <button class="btn sm" data-go="agenda">Activar en Agenda</button></div>`:""}
   ${faltan.length?(isEnc()?`<div class="banner">📒 Te falta${faltan.length===1?"":"n"} cargar ${faltan.length} día${faltan.length===1?"":"s"}: ${faltan.slice(0,8).map(d=>esc(fdia(d.fecha))+(obrasVis>1?" ("+esc(obraNombre(d.obra))+")":"")).join(", ")}${faltan.length>8?" y "+(faltan.length-8)+" más":""}. Tocá cada día en rojo para cargarlo, o cargá todos juntos con “Varios días”.</div>`
     :`<div class="card row between" style="gap:8px;border-color:var(--bad);background:var(--bad-soft)"><b style="color:var(--bad)">${faltan.length} día${faltan.length===1?"":"s"} sin registrar ${mes===hoy().slice(0,7)?"este mes":"en "+esc(mlabel(mes))}</b><button class="btn sm pri" id="bit_rec">📲 Avisar a encargados</button></div>`):""}
   ${tip==="sin"?`<div class="list">${D.filter(d=>d.est==="sin").sort((a,b)=>b.fecha.localeCompare(a.fecha)).map(bitFilaSin).join("")||`<div class="empty">No hay días sin registro. ¡Bien!</div>`}</div>`
@@ -1036,6 +1036,7 @@ function bindBuscar(){
 /* ---------- eventos de vistas ---------- */
 function bindView(v){
   const V=$("#view");
+  if(v==="informes")bindInformes(V);
   if(v==="cierre")bindCierre(V);
   if(v==="presupuestos")bindPrecios(V);
   if(v==="fede")bindFede(V);
@@ -2690,19 +2691,20 @@ async function copiaSeguridad(){if(!soloTami())return;
   if(!isAdmin())return;
   const out={app:"Sinner Construcciones",fecha:new Date().toISOString(),tablas:{}};
   if(_busyOn)return;busy("Armando la copia de seguridad…");
-  try{for(const t of Object.keys(TABLAS)){busyMsg("Descargando "+t+"…");let all=[];for(let from=0;;from+=1000){const {data,error}=await sb.from(t).select("id,data,creado_por,actualizado").range(from,from+999);if(error){if(from===0&&(t==="cierres"||t==="agenda"||t==="stock")){all=null;break}throw error}all=all.concat(data);if(data.length<1000)break}out.tablas[t]=all}
+  try{for(const t of Object.keys(TABLAS)){busyMsg("Descargando "+t+"…");let all=[];for(let from=0;;from+=1000){const {data,error}=await sb.from(t).select("id,data,creado_por,actualizado").range(from,from+999);if(error){if(from===0&&(t==="cierres"||t==="agenda"||t==="stock"||t==="informes")){all=null;break}throw error}all=all.concat(data);if(data.length<1000)break}out.tablas[t]=all}
     const a=document.createElement("a");a.href=URL.createObjectURL(new Blob([JSON.stringify(out)],{type:"application/json"}));a.download=`sinner_copia_${hoy()}.json`;document.body.appendChild(a);a.click();setTimeout(()=>{URL.revokeObjectURL(a.href);a.remove()},1000);
     busyEnd(true,"Copia descargada");toast("Copia descargada. Guardala en un lugar privado.");
   }catch(e){busyEnd(false,"No se pudo armar la copia");toast("No se pudo armar la copia")}
 }
 
 /* ---------- conexión a Supabase ---------- */
-const TABLAS={movimientos:"movs",cierres:"cierres",obras:"obras",jornales:"jorn",bitacora:"bit",presupuestos:"pres",inventario:"inv",empleados:"emp",sueldos:"liqs",clientes:"cli",proveedores:"prov",agenda:"agenda",stock:"stock",config:null};
+const TABLAS={movimientos:"movs",cierres:"cierres",obras:"obras",jornales:"jorn",bitacora:"bit",presupuestos:"pres",inventario:"inv",empleados:"emp",sueldos:"liqs",clientes:"cli",proveedores:"prov",agenda:"agenda",stock:"stock",informes:"infs",config:null};
 function mapErr(e){const m=(e&&e.message||"")+"";return {code:(e&&e.code==="42501")||/row-level security|permission/i.test(m)?"invalid_argument":"unavailable",message:m}}
 async function cargarTabla(t){
   let all=[];for(let from=0;;from+=1000){const {data,error}=await sb.from(t).select("id,data,creado_por"+(t==="movimientos"?",actualizado":"")).range(from,from+999);
     if(error&&t==="cierres"){S.cierres=[];S.sinCierres=true;return}
     if(error&&t==="agenda"){S.agenda=[];S.sinAgenda=true;return}
+    if(error&&t==="informes"){S.infs=[];return}  /* sin la tabla los informes se arman igual, sin la marca de lo cargado después */
     if(error&&t==="stock"){S.stock=[];S.sinStock=true;return}  /* la tabla todavía no existe: la app sigue andando */
     if(error)throw error;all=all.concat(data);if(data.length<1000)break}
   if(t==="config"){const pr=all.find(r=>r.id==="proyeccion");S.proy=pr?pr.data:null;const g=all.find(r=>r.id==="general");if(g){const d=g.data;(d.cajasExtra||[]).forEach(c=>{if(c&&!CAJAS.includes(c))CAJAS.push(c)});S.cfg={...DEF_CFG,...d,precios:{...DEF_CFG.precios,...(d.precios||{})},rend:{...DEF_CFG.rend,...(d.rend||{})}};if(S.blue)S.cfg.cotizacion=S.blue.venta}
@@ -2916,7 +2918,7 @@ function menuItems(){
   const un=unidadActual();
   if(un==="suelo")return [["",[["ms","🚜","Presupuestos y trabajos"],["posibles","🌱","Posibles clientes"],["msd","👷","Dueños de máquinas"],["agenda","📅","Agenda"],["general","📊","Vista general"],["sec-admin","⚙️","Administración"]]]];
   if(un==="inmo"||un==="mkt")return [["",[["pronto","🕒","En preparación"],["agenda","📅","Agenda"],["general","📊","Vista general"],["sec-admin","⚙️","Administración"]]]];
-  return [["",[["sec-inicio","🏠","Inicio"],["agenda","📅","Agenda"],["contactos","📇","Contactos"],["sec-dinero","💵","Dinero"],["planilla","🧾","Planilla de sueldos"],["sec-obras","🏗️","Obras"],["sec-personal","👥","Personal"],["sec-empresa","🏢","Empresa"],["sec-admin","⚙️","Administración"],["archivos","📁","Archivos"],["general","📊","Vista general"]]]];
+  return [["",[["sec-inicio","🏠","Inicio"],["informes","📊","Informes"],["agenda","📅","Agenda"],["contactos","📇","Contactos"],["sec-dinero","💵","Dinero"],["planilla","🧾","Planilla de sueldos"],["sec-obras","🏗️","Obras"],["sec-personal","👥","Personal"],["sec-empresa","🏢","Empresa"],["sec-admin","⚙️","Administración"],["archivos","📁","Archivos"],["general","📊","Vista general"]]]];
 }
 const SECC={
   inicio:["🏠","Inicio",[["portada","🏠","Pantalla de inicio","Lo del día y accesos rápidos"],["inicio","📊","Resumen del mes","Ingresos, gastos y obras"],["buscar","🔎","Buscar","Cualquier movimiento o dato"]]],
@@ -2925,7 +2927,7 @@ const SECC={
   personal:["👥","Personal",[["planilla","🧾","Planilla de sueldos","Días, adelantos y botón Pagar"],["sueldos","🧾","Sueldos","Planillas y pagos"],["jornales","👷","Jornales","Personas por obra y día"],["encargados","🦺","Encargados","Accesos y obras a cargo"],["sueldos|emp","🪪","Empleados","Fichas, jornal y sueldo fijo"]],[["newenc","🦺","Encargado"]]],
   empresa:["🏢","Empresa",[["empresa","🏢","Gastos, herramientas y vehículos","Galpón y gastos generales"],["fijos","📌","Gastos fijos","Alquiler, seguros, impuestos y más"],["clientes","🤝","Clientes","Fichas y legajos"],["proveedores","🚚","Proveedores","Compras, facturas y deuda"],["contactos","📇","Contactos","Teléfonos de proveedores, clientes y otros"]],[["newcli","🤝","Cliente"],["newprov","🚚","Proveedor"],["newherr","🛠️","Herramienta"]]],
   admin:["⚙️","Administración",[["@users","👥","Usuarios y contraseñas","Crear, cambiar y compartir accesos"],["@cfg","⚙️","Ajustes","Precios, jornal y saldos"],["@pack","📥","Importar datos","Archivos .json"],["@files","🗂️","Importar archivos de obras","Contratos, planos y más, en un solo paquete"],["@backup","💾","Copia de seguridad","Descargar todo"],["@link","🔗","Link de la app","Compartir por WhatsApp o copiar"]]]};
-function seccionDe(v){if(v==="portada"||v==="agenda"||v==="contactos")return null;for(const [k,[, ,L]] of Object.entries(SECC))if(L.some(x=>x[0].split("|")[0]===v))return k;return null}
+function seccionDe(v){if(v==="portada"||v==="agenda"||v==="contactos"||v==="informes")return null;for(const [k,[, ,L]] of Object.entries(SECC))if(L.some(x=>x[0].split("|")[0]===v))return k;return null}
 function vSeccion(k){let [ic,t,L,N]=SECC[k];if(k==="admin"&&!esCreadora())L=L.filter(x=>x[0]==="@link");if(k==="personal"&&!esCreadora())N=(N||[]).filter(x=>x[0]!=="newenc");
   return `<h2>${ic} ${esc(t)}</h2>
   <div style="display:grid;grid-template-columns:repeat(auto-fill,minmax(170px,1fr));gap:10px">${L.map(([v,i,tt,sub])=>`<button class="card" data-secgo="${esc(v)}" style="text-align:left;cursor:pointer;margin:0;display:flex;flex-direction:column;gap:4px"><span style="font-size:24px">${i}</span><b>${esc(tt)}</b><span class="note" style="margin:0">${esc(sub)}</span></button>`).join("")}</div>
@@ -4659,7 +4661,7 @@ async function cartelAvisos(){try{
   if(!ios){await estadoAvisos();if(S.avisos==="on")return}
   if($("#sheetBg").classList.contains("open"))return;
   sessionStorage.setItem("cartelAvisos","1");
-  const quien=isEnc()?"el recordatorio de la bitácora a las 20:00 y tus pendientes de la agenda":"tus pendientes de la agenda y los recordatorios del día";
+  const quien=isEnc()?"el recordatorio de la bitácora a las 16:30 y tus pendientes de la agenda":"tus pendientes de la agenda y los recordatorios del día";
   const cuerpo=ios?`<p style="font-size:16px;margin:0">Para que te lleguen al iPhone, primero instalá la app:</p>
       <ol style="font-size:16px;margin:0;padding-left:22px;line-height:1.6;text-align:left"><li>En Safari tocá <b>Compartir</b> (el cuadrado con la flecha).</li><li>Elegí <b>“Agregar a inicio”</b>.</li><li>Abrí la app desde ese ícono y tocá <b>Activar</b>.</li></ol>
       <button class="btn pri" type="button" data-close style="font-size:18px;padding:14px">Entendido</button>`
@@ -4776,6 +4778,129 @@ function vPronto(){const [ic,n]=UNIDADES[unidadActual()];const plan=unidadActual
   return `<h2>${ic} ${esc(n)}</h2><section class="card"><p style="margin:0">Esta unidad está <b>en preparación</b>. Va a tener: ${plan}.</p>
   <p class="note">Mientras tanto, sus gastos e ingresos se cargan en Caja eligiendo en <b>Obra</b> la opción “${esc(n.replace("Sinner ",""))}” (grupo “Sin obra”), y aparecen en la Vista general.</p>
   <button class="btn pri sm" data-new="mov">+ Cargar gasto o ingreso</button></section>`}
+/* ---------- Informes (31/12, pedido de Tami) ----------
+   Un informe por día (también por semana y por mes) con lo cobrado, lo que salió, cada caja, cada obra, estadísticas y avisos.
+   A las 20:00 la función "avisos" guarda en la tabla informes cómo estaba el día; si después se carga o se corrige algo, el informe lo marca.
+   No acusa a nadie: muestra diferencias para revisar, que muchas veces son datos sin cargar. */
+const INF_DESDE="2026-11-02",INF_HORA=20,BIT_LIMITE=17;
+const infHoraMs=(f,h)=>Date.parse(f+"T"+String(h).padStart(2,"0")+":00:00-03:00");
+const esObraReal=id=>!!id&&!id.startsWith("_")&&S.obras.some(o=>o.id===id);
+/* cobrado a clientes: cobros de obras, y los que entraron a Empresa como pago (obra a confirmar). No cuentan cambios de dólares, préstamos, ajustes ni lo personal */
+const infCobro=m=>m.tipo==="ingreso"&&(esObraReal(m.obra)||(m.obra==="_empresa"&&/^pago (recibido|de cliente)/i.test(m.categoria||"")));
+/* salió de las cajas: gastos y pagos de tarjeta. No cuentan pases, compras con tarjeta (salen cuando se paga), préstamos que se devuelven ni lo personal de Federico */
+const infSale=m=>(m.tipo==="pagoTarjeta"||m.tipo==="egreso"&&m.pago!=="tarjeta")&&m.obra!=="_federico"&&!/pr[eé]stamo/i.test(m.categoria||"");
+const infSum=(L,f)=>L.reduce((a,m)=>f(m)?a+valorPesos(m):a,0);
+const infEntre=(a,b)=>S.movs.filter(m=>(m.fecha||"")>=a&&m.fecha<=b);
+/* las cuentas de las obras como estaban al cierre de ese día */
+function conHasta(f,fn){const g=[S.movs,S.jorn,S.bit,S.liqs];
+  try{S.movs=g[0].filter(m=>(m.fecha||"")<=f);S.jorn=g[1].filter(j=>(j.fecha||"")<=f);S.bit=g[2].filter(b=>(b.fecha||"")<=f);S.liqs=g[3].filter(l=>(l.desde||"")<=f);return fn()}
+  finally{[S.movs,S.jorn,S.bit,S.liqs]=g}}
+const infLunes=f=>addDias(iniSemana(finSemana(dt(f).getDay()===0?addDias(f,-1):f)),1);
+function infRango(t,f){if(t==="semana"){const a=infLunes(f);return [a,addDias(a,6)]}
+  if(t==="mes"){const d=dt(f.slice(0,7)+"-01");d.setMonth(d.getMonth()+1);d.setDate(0);return [f.slice(0,7)+"-01",iso(d)]}
+  return [f,f]}
+const infTitulo=(t,a,b)=>t==="mes"?mlabel(a.slice(0,7)).replace(/^./,x=>x.toUpperCase()):t==="semana"?`Semana del ${fdate(a).slice(0,5)} al ${fdate(b).slice(0,5)}`:dlabel(a);
+function infLista(t){const h=hoy(),L=[];let f=t==="dia"&&new Date().getHours()<INF_HORA?addDias(h,-1):h;
+  while(f>=INF_DESDE&&L.length<(t==="dia"?45:26)){const [a,b]=infRango(t,f);L.push([a,b]);f=addDias(a,-1)}
+  return L}
+const infMill=n=>(n/1e6).toLocaleString("es-AR",{minimumFractionDigits:1,maximumFractionDigits:1});
+/* en qué rubro cae cada gasto del informe */
+function infRubro(m){const c=m.categoria||"",d=m.detalle||"";
+  if(m.terc||/mano de obra|^pagos$/i.test(c)||/\bkele\b|nico(l[aá]s)? chino|pago (a )?chino/i.test(d))return "Tercerizados y máquinas";
+  if(vehDeMov(m)||/veh[ií]culo|combustible|gasoil|nafta|peaje|vi[aá]tico/i.test(c))return "Vehículos y combustible";
+  if(/^sueldos|adelanto|jornales de la semana/i.test(c))return "Sueldos y jornales";
+  if(/^materiales$|ferreter/i.test(c))return "Materiales";
+  if(/comida|alojamiento|vivienda|empleados/i.test(c))return "Comida y alojamiento";
+  if(m.obra==="_oficina"||/oficina|alquiler|librer|impuesto|^servicios$|gastos de empresa/i.test(c))return "Oficina e impuestos";
+  return "Otros"}
+/* cada rubro del período contra lo habitual: el mes contra el mes anterior; el día y la semana, los últimos 7 días contra el promedio de las 4 semanas de antes */
+function infRubros(t,a,b){const mes=t==="mes",a1=mes?a:addDias(b,-6),p2=addDias(a1,-1),p1=mes?p2.slice(0,7)+"-01":addDias(a1,-28),div=mes?1:4,R={};
+  const add=(L,i,q)=>L.filter(infSale).forEach(m=>{const k=infRubro(m),x=R[k]||(R[k]={k,v:[0,0],max:null}),v=valorPesos(m);x.v[i]+=v/q;if(!i&&(!x.max||v>valorPesos(x.max)))x.max=m});
+  add(infEntre(a1,b),0,1);add(infEntre(p1,p2),1,div);
+  return Object.values(R).sort((x,y)=>y.v[0]-x.v[0])}
+/* días que se pagaron en la planilla contra jornales cargados, semanas ya terminadas */
+function infDias(b){const sem={};
+  for(const l of [...(S.liqsPend||[]),...S.liqs]){if(!l.desde||!l.hasta||l.hasta>b)continue;const k=infLunes(l.desde);if(dt(l.desde).getDay()===6)continue;
+    const n=(l.filas||[]).filter(f=>f.tipo!=="fijo").reduce((s,f)=>s+(+f.dias||0),0);if(n)sem[k]=Math.max(sem[k]||0,n)}
+  return Object.keys(sem).sort().slice(-5).map(k=>({k,pag:sem[k],car:S.jorn.filter(j=>j.fecha>=k&&j.fecha<=addDias(k,6)).reduce((s,j)=>s+(+j.cantidad||0),0)}))}
+function infAvisos(t,a,b){const A=[],mes=t==="mes",a1=mes?a:addDias(b,-6),L=infEntre(a1,b),en=infSum(L,infCobro),sa=infSum(L,infSale),per=mes?"En el mes":"En los últimos 7 días";
+  if(sa>en&&sa-en>=500000)A.push(["bad","Está saliendo más de lo que entra",`${per} salieron ${fmt(sa)} y se cobraron ${fmt(en)}: ${fmt(sa-en)} de diferencia.`]);
+  for(const r of infRubros(t,a,b).filter(r=>r.v[0]-r.v[1]>=1000000&&r.v[0]>r.v[1]*1.5).slice(0,3))
+    A.push(["warn","Gasto más alto que lo habitual: "+r.k,`${fmt(r.v[0])} contra ${fmt(r.v[1])} ${mes?"el mes anterior":"por semana antes"}. Lo más grande: ${r.max.detalle||r.max.categoria||"sin detalle"} (${fmt(valorPesos(r.max))}).`]);
+  const V={};for(const m of infEntre(addDias(b,-41),b)){if(m.tipo!=="egreso"||!/arreglo|repuesto|reparaci|mantenim|taller|neum[aá]tico/i.test((m.detalle||"")+" "+(/mantenim/i.test(m.categoria||"")?m.categoria:"")))continue;const v=vehDeMov(m);if(v)(V[v]=V[v]||[]).push(m)}
+  for(const [v,M] of Object.entries(V)){const s=infSum(M,()=>true),nv=vehs().find(x=>x.id===v);if(M.length>=2&&s>=1500000&&M.some(m=>m.fecha>=a1))A.push(["warn","Muchos arreglos: "+(nv?nv.nombre:"vehículo"),`${M.length} arreglos y repuestos en 6 semanas: ${fmt(s)}.`])}
+  for(const c of CAJAS){const x=saldos(c,b);if(x.ars<-1||x.usd<-0.5)A.push(["warn",`La caja ${c} quedó en negativo`,`Cerró en ${x.ars<-1?pesosSg(x.ars):pesosSgU(x.usd)}. Puede faltar cargar un ingreso o un pase.`])}
+  const neg=conHasta(b,()=>obrasActivas().map(o=>({o,r:resObra(o.id)})).filter(x=>x.r.gastos+x.r.costoJ-x.r.cobros>=100000));
+  if(neg.length)A.push(["warn","Obras con más gastos que cobros",neg.map(x=>`${x.o.nombre}: ${x.r.cobros?"cobrado "+fmt(x.r.cobros):"sin cobros cargados"}, gastado ${fmt(x.r.gastos+x.r.costoJ)}`).join(". ")+"."]);
+  if(t==="dia"){const enc=obrasActivas().filter(o=>o.estado==="En curso"&&!diaLibre(o.id,b)&&!(o.fechaInicio&&o.fechaInicio>b)),sin=enc.filter(o=>!bitEn(o.id,b)),tar=enc.filter(o=>infTarde(bitEn(o.id,b),b));
+    if(sin.length)A.push(["mut","Sin bitácora",sin.map(o=>o.nombre).join(", ")+"."]);
+    if(tar.length)A.push(["mut",`Bitácora cargada después de las ${BIT_LIMITE}:00`,tar.map(o=>o.nombre).join(", ")+"."]);
+    if(dt(b).getDay()!==0&&!S.jorn.some(j=>j.fecha===b))A.push(["mut","Sin jornales","No hay jornales cargados en ninguna obra."])}
+  const rev=infEntre(a,b).filter(m=>m.tipo!=="pase"&&(/revisar|diferencia de caja|ajuste de caja/i.test(m.categoria||"")||/a confirmar/i.test(m.detalle||"")));
+  if(rev.length)A.push(["mut","Para revisar",rev.slice(0,5).map(m=>`${m.detalle||m.categoria} (${esUsd(m)?fmtU(m.usd):fmt(m.monto)})`).join(". ")+(rev.length>5?` y ${rev.length-5} más`:"")+"."]);
+  return A}
+const infTarde=(b,f)=>!!b&&!bitVarios(b)&&b.fecha===f&&+b.creado>infHoraMs(f,BIT_LIMITE);
+/* qué cambió desde que se guardó a las 20:00 */
+function infCambios(f){const g=(S.infs||[]).find(x=>x.id===f);if(!g)return null;const M=S.movs.filter(m=>m.fecha===f),V=g.movs||{},huella=m=>[m.tipo,+m.monto||0,+m.usd||0,m.caja||"",m.obra||""].join("|");
+  return {g,nue:M.filter(m=>!(m.id in V)).length,cam:M.filter(m=>m.id in V&&V[m.id]!==huella(m)).length,bor:Object.keys(V).filter(id=>!M.some(m=>m.id===id)).length,
+    bit:S.bit.filter(b=>bitT(b,f)&&!(g.bit||[]).includes(b.id)).length,jor:S.jorn.filter(j=>j.fecha===f&&!(g.jor||[]).includes(j.id)).length}}
+/* gráficos */
+const infW=(n,mx)=>mx>0&&n>0?Math.max(.6,n/mx*70):0;
+const infBar=(n,mx,txt,cls)=>`<div class="infR"><i class="${cls}" style="width:${infW(n,mx)}%"></i><b>${txt}</b></div>`;
+const infLeg=(a,b)=>`<div class="infLeg"><span><i class="ent"></i>${a}</span><span><i class="sal"></i>${b}</span></div>`;
+function infPares(L,f){const mx=Math.max(1,...L.flatMap(x=>[x[1],x[2]]));return L.map(([l,p,q])=>`<div class="infP"><div class="l">${esc(l)}</div>${infBar(p,mx,f(p),"ent")}${infBar(q,mx,f(q),"sal")}</div>`).join("")}
+function infCols(D){const W=360,x0=28,by=140,ph=124,s=(W-x0)/D.length,top=Math.max(1e6,...D.flatMap(d=>[d.en,d.sa])),p=10**Math.floor(Math.log10(top/4)),paso=[1,2,2.5,5,10].map(k=>k*p).find(k=>k*4>=top),mx=paso*4;
+  const col=(x,v,c)=>{const h=v/mx*ph,r=Math.min(3,h);return h<.5?"":`<path class="${c}" d="M${x} ${by}v${-(h-r)}q0 ${-r} ${r} ${-r}h${8-2*r}q${r} 0 ${r} ${r}v${h-r}z"/>`};
+  return `<svg class="infSvg" viewBox="0 0 ${W} 160" role="img" aria-label="Cobrado y salido por día, en millones de pesos">${[0,1,2,3,4].map(i=>{const y=by-i*ph/4;return `<path class="gr" d="M${x0} ${y}H${W}"/><text x="${x0-5}" y="${y+4}" text-anchor="end">${(i*paso/1e6).toLocaleString("es-AR")}</text>`}).join("")}
+  ${D.map((d,i)=>{const x=x0+i*s+(s-18)/2;return `<g><title>${esc(dlabel(d.f))}: cobrado ${fmt(d.en)}, salió ${fmt(d.sa)}</title><rect x="${x0+i*s}" y="10" width="${s}" height="150" fill="transparent"/>${col(x,d.en,"ent")}${col(x+10,d.sa,"sal")}<text x="${x+9}" y="${by+15}" text-anchor="middle">${+d.f.slice(8)}</text></g>`}).join("")}</svg>`}
+function vInformes(){const t=S.filt.infT||"dia",seg=`<div class="seg">${[["dia","Por día"],["semana","Por semana"],["mes","Por mes"]].map(([k,n])=>`<button type="button" data-inft="${k}" aria-pressed="${t===k}">${n}</button>`).join("")}</div>`;
+  if(S.infF)return infDetalle(t,...infRango(t,S.infF));
+  return `<h2>📊 Informes</h2><p class="note" style="margin:0">El de cada día se guarda solo a las ${INF_HORA}:00. Lo que se cargue más tarde se suma y queda marcado.</p>${seg}
+  <div class="list">${infLista(t).map(([a,b])=>{const L=infEntre(a,b),c=t==="dia"?infCambios(a):null,n=c?c.nue+c.cam+c.bor+c.bit+c.jor:0;
+    return `<button type="button" class="item" data-inf="${a}"><span class="t">${esc(infTitulo(t,a,b))}</span><span class="s">Cobrado ${fmt(infSum(L,infCobro))} · Salió ${fmt(infSum(L,infSale))}${n?`<br>${n} cambio${n===1?"":"s"} después de las ${INF_HORA}:00`:""}</span><span class="m" aria-hidden="true">›</span></button>`}).join("")}</div>`}
+function infDetalle(t,a,b){const dia=t==="dia",L=infEntre(a,b),cob=infSum(L,infCobro),sal=infSum(L,infSale),cam=L.filter(m=>m.tipo==="cambio"),per=L.filter(m=>m.tipo==="egreso"&&m.pago!=="tarjeta"&&m.obra==="_federico"),pre=L.filter(m=>m.tipo==="egreso"&&/pr[eé]stamo/i.test(m.categoria||"")),h=hoy(),hasta=b>h?h:b;
+  const cu=dia?infCambios(a):null,nc=cu?[[cu.nue,"movimiento nuevo","movimientos nuevos"],[cu.cam,"movimiento corregido","movimientos corregidos"],[cu.bor,"movimiento borrado o pasado a otro día","movimientos borrados o pasados a otro día"],[cu.bit,"bitácora","bitácoras"],[cu.jor,"carga de jornales","cargas de jornales"]].filter(x=>x[0]).map(x=>x[0]+" "+x[x[0]===1?1:2]):[];
+  const G=L.filter(infSale).sort((x,y)=>valorPesos(y)-valorPesos(x)),top=G.slice(0,8),resto=G.slice(8),mxG=G.length?Math.max(valorPesos(G[0]),infSum(resto,()=>true)):1;
+  const D=Array.from({length:14},(_,i)=>{const f=addDias(hasta,i-13),M=infEntre(f,f);return {f,en:infSum(M,infCobro),sa:infSum(M,infSale)}});
+  const W=Array.from({length:7},(_,i)=>{const z=addDias(hasta,-7*(6-i)),y=addDias(z,-6),M=infEntre(y,z);return [`${fdate(y).slice(0,5)} al ${fdate(z).slice(0,5)}`,infSum(M,infCobro),infSum(M,infSale)]});
+  const DP=infDias(hasta),AV=infAvisos(t,a,hasta),R=infRubros(t,a,hasta);
+  const obras=conHasta(hasta,()=>S.obras.filter(o=>o.estado!=="Terminada"||L.some(m=>m.obra===o.id)).map(o=>{const r=resObra(o.id);return {o,r,sd:saldoObra(o,r),g:r.gastos+r.costoJ}})).sort((x,y)=>Math.max(y.g,y.r.cobros)-Math.max(x.g,x.r.cobros));
+  const obraH=({o,r,sd,g})=>{const M=L.filter(m=>m.obra===o.id),gh=infSum(M,infSale),ch=infSum(M,infCobro),J=S.jorn.filter(j=>j.obra===o.id&&j.fecha>=a&&j.fecha<=b).reduce((s,j)=>s+(+j.cantidad||0),0),bi=dia?bitEn(o.id,a):null,mx=Math.max(1,r.cobros,g),av=o.avanceHecho,libre=dia&&diaLibre(o.id,a);
+    const pill=!dia?pillObra(o):bi?pillTrab(bitT(bi,a)):o.estado!=="En curso"?pillObra(o):`<span class="pill ${libre?"p-mut":"p-warn"}">${libre?"Día libre":"Sin bitácora"}</span>`;
+    return `<section class="card infO"><div class="row between" style="flex-wrap:nowrap"><h3>${esc(o.nombre)}</h3>${pill}</div>
+      <p class="note">${[gh?"Gastos "+fmt(gh):"",ch?"cobros "+fmt(ch):"",J?`${fmtN(J)} jornal${J===1?"":"es"}`:""].filter(Boolean).join(", ")||"Sin movimientos ni jornales"}.${infTarde(bi,a)?` Bitácora cargada después de las ${BIT_LIMITE}:00.`:""}</p>
+      ${bi&&bi.detalle?`<p class="infB">${esc(bi.detalle.length>220?bi.detalle.slice(0,220)+"…":bi.detalle)}</p>`:""}
+      <div class="infP">${infBar(r.cobros,mx,fmt(r.cobros),"ent")}${infBar(g,mx,fmt(g),"sal")}</div>
+      <div class="row between" style="gap:8px"><span class="note">${sd&&sd.c?`Cobrado ${sd.pct} % del contrato`:"Falta cargar el contrato"} · ${av?`hecho ${av.pct} % (${esc(fdate(av.fecha).slice(0,5))})`:"% hecho sin cargar"}</span><button type="button" class="btn sm" data-infav="${esc(o.id)}">% hecho</button></div></section>`};
+  return `<div class="row between"><button type="button" class="btn sm" data-infv>‹ Todos los informes</button><button type="button" class="btn sm" data-infp>🖨️ Imprimir</button></div>
+  <section class="cjHero"><div class="cjTop">Informe ${dia?"del día":t==="semana"?"de la semana":"del mes"}</div><h2 style="color:#fff">${esc(infTitulo(t,a,b))}</h2>
+    <div class="infTot"><div><small>Cobrado a clientes</small><b>${fmt(cob)}</b></div><div><small>Salió de las cajas</small><b>${fmt(sal)}</b></div></div>
+    ${cam.length?`<small>Además se cambiaron ${fmtU(cam.reduce((s,m)=>s+(+m.usd||0),0))} por ${fmt(cam.reduce((s,m)=>s+(+m.monto||0),0))}. Es plata propia, no cuenta como ingreso.</small>`:""}
+    ${per.length||pre.length?`<small>No están sumados: ${[per.length?"personal de Federico "+fmt(infSum(per,()=>true)):"",pre.length?"préstamos devueltos "+fmt(infSum(pre,()=>true)):""].filter(Boolean).join(" y ")}.</small>`:""}</section>
+  ${dia&&!cu&&a===h?`<div class="banner">El día todavía no cerró. Se guarda a las ${INF_HORA}:00.</div>`:nc.length?`<div class="banner">Después de las ${INF_HORA}:00 cambió: ${nc.join(", ")}. A esa hora iba: cobrado ${fmt(cu.g.cobrado)}, salió ${fmt(cu.g.salio)}.</div>`:""}
+  <h3>Avisos</h3>${AV.map(([k,x,s])=>`<div class="infA ${k}"><b>${esc(x)}</b><p>${esc(s)}</p></div>`).join("")||`<div class="infA mut"><b>Sin avisos</b><p>Nada fuera de lo habitual con lo cargado.</p></div>`}
+  <section class="card infC"><h3>Cobrado y salido, ${t==="dia"?"":"últimos "}14 días${t==="dia"?" hasta hoy".replace("hoy",fdate(hasta).slice(0,5)):""}</h3>${infLeg("Cobrado a clientes","Salió de las cajas")}${infCols(D)}<p class="note">Millones de pesos.</p></section>
+  <section class="card infC"><h3>En qué se fue la plata</h3>${top.map(m=>`<div class="infP"><div class="l">${esc(m.detalle||m.categoria||"Sin detalle")} <span class="note">${esc(obraNombre(m.obra))} · ${esc(m.caja)}</span></div>${infBar(valorPesos(m),mxG,fmt(valorPesos(m)),"sal")}</div>`).join("")}${resto.length?`<div class="infP"><div class="l">${resto.length>1?"Otros "+resto.length+" gastos":"Otro gasto"}</div>${infBar(infSum(resto,()=>true),mxG,fmt(infSum(resto,()=>true)),"sal")}</div>`:""}${G.length?"":`<div class="empty">No salió plata.</div>`}</section>
+  <section class="card infC"><h3>Cómo cerró cada caja</h3><div class="tbl infT"><table><thead><tr><th>Caja</th><th>Entró</th><th>Salió</th><th>Quedó</th></tr></thead><tbody>${CAJAS.map(c=>{const {ent,sal:sa}=flujoCaja(L,c),x=saldos(c,hasta);return `<tr><td>${esc(c)}</td><td>${ent?fmtN(Math.round(ent)):"–"}</td><td>${sa?fmtN(Math.round(sa)):"–"}</td><td class="${x.ars<-1?"num neg":""}" style="font-size:14px">${(Math.round(x.ars)<0?"− ":"")+fmtN(Math.abs(Math.round(x.ars)))}${x.usd?`<br><span class="note">${pesosSgU(x.usd)}</span>`:""}</td></tr>`}).join("")}</tbody></table></div><p class="note">En pesos, con pases, cambios de dólares y gastos personales incluidos.</p></section>
+  <h3>Obras</h3>${infLeg("Cobrado","Gastado con mano de obra")}<p class="note" style="margin:0">Las barras son desde el inicio de cada obra.</p>${obras.map(obraH).join("")}
+  <h3>Estadísticas</h3>
+  <section class="card infC"><h3>De a 7 días</h3>${infLeg("Cobrado a clientes","Salió de las cajas")}${infPares(W,infMill)}<p class="note">Millones de pesos. En ${W.filter(w=>w[2]>w[1]).length} de 7 salió más de lo que se cobró.</p></section>
+  ${R.length?`<section class="card infC"><h3>Cada rubro contra lo habitual</h3>${infLeg(t==="mes"?"Este mes":"Últimos 7 días",t==="mes"?"Mes anterior":"Promedio semanal anterior")}${infPares(R.map(r=>[r.k,...r.v]),infMill)}<p class="note">Millones de pesos.</p></section>`:""}
+  ${DP.length?`<section class="card infC"><h3>Días pagados contra jornales cargados</h3>${infLeg("Días pagados en la planilla","Jornales cargados en obras")}${infPares(DP.map(x=>["Semana del "+fdate(x.k).slice(0,5),x.pag,x.car]),fmtN)}<p class="note">Una diferencia puede ser un jornal sin cargar o un día que se paga doble.</p></section>`:""}`}
+function bindInformes(V){V.querySelectorAll("[data-inft]").forEach(b=>b.onclick=()=>{S.filt.infT=b.dataset.inft;render()});
+  const ir=f=>{S.infF=f;render();$("main").scrollTop=0};
+  V.querySelectorAll("[data-inf]").forEach(b=>b.onclick=()=>ir(b.dataset.inf));
+  const v=V.querySelector("[data-infv]");if(v)v.onclick=()=>ir(null);
+  const p=V.querySelector("[data-infp]");if(p)p.onclick=()=>window.print();
+  V.querySelectorAll("[data-infav]").forEach(b=>b.onclick=()=>{const o=S.obras.find(x=>x.id===b.dataset.infav);if(!o)return;const x=o.avanceHecho||{};
+    openSheet(`<form id="fav" style="display:flex;flex-direction:column;gap:12px">${sheetHead("% hecho de la obra")}<p class="note" style="margin:0">${esc(o.nombre)}. Cuánto de la obra está terminado según la última medición o checklist.</p>
+      <div class="two"><label class="f">% hecho<input id="av_p" inputmode="decimal" value="${esc(x.pct??"")}" required></label><label class="f">Medido el<input id="av_f" type="date" value="${esc(x.fecha||hoy())}" required></label></div><button class="btn pri">Guardar</button></form>`,sh=>{
+      sh.querySelector("[data-close]").onclick=closeSheet;
+      $("#fav").onsubmit=async e=>{e.preventDefault();const n=num($("#av_p").value);if($("#av_p").value.trim()===""||n<0||n>100)return toast("Poné un número de 0 a 100");
+        const {id,_por,...r}=S.obras.find(y=>y.id===o.id);if(await save("obras",id,{...r,avanceHecho:{pct:n,fecha:$("#av_f").value}})){closeSheet();toast("Guardado")}}})})}
+/* tocar Informes en el menú vuelve siempre a la lista */
+addEventListener("hashchange",()=>{if(location.hash!=="#informes")S.infF=null});
+
 function vGeneral(){
   if(isEnc())return `<div class="empty">Solo administración.</div>`;
   const mes=S.filt.genmes||hoy().slice(0,7);const meses=[...new Set([hoy().slice(0,7),...S.movs.map(m=>(m.fecha||"").slice(0,7)).filter(Boolean)])].sort().reverse().slice(0,18);

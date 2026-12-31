@@ -6,7 +6,8 @@
 // - accion "enviar": la llama el reloj de la base (cada 5 minutos) y manda lo que corresponda:
 //     · resumen del día a partir de las 8:00 (una vez por día y por persona)
 //     · aviso 30 minutos antes de cada pendiente con hora
-//     · 20:00 (lun a sáb): a cada encargado de obra (aunque sea admin o tercerizado) que no cargó la bitácora del día en sus obras
+//     · 16:30 (lun a sáb): a cada encargado de obra (aunque sea admin o tercerizado) que no cargó la bitácora del día en sus obras
+//     · 20:00: guarda el informe del día (tabla informes) y le avisa a Tami
 //     · y, por las dudas, las novedades que hayan quedado sin mandar
 // - accion "novedades": la llama la base apenas alguien carga algo (SQL 13) y le avisa
 //     solo a Tami (menos lo que carga ella): bitácora, jornales, gastos, cierres.
@@ -28,7 +29,8 @@ const json = (b: unknown, s: number, h: Record<string, string>) =>
 
 const HORA_RESUMEN = 8;      // 8:00 de Córdoba
 const MIN_ANTES = 30;        // aviso media hora antes
-const HORA_BITACORA = 20;    // 20:00: recordatorio de bitácora a los encargados
+const MIN_BITACORA = 16 * 60 + 30; // 16:30: recordatorio; la bitácora tiene que estar cargada a las 17:00
+const HORA_INFORME = 20;     // 20:00: se guarda el informe del día
 const DIAS = ["dom", "lun", "mar", "mié", "jue", "vie", "sáb"];
 
 function ahoraCba() { // Argentina: UTC-3 todo el año
@@ -64,9 +66,14 @@ Deno.serve(async (req) => {
   if (body.accion === "novedades") return json({ ok: true, enviados: envNov }, 200, h);
   const { fecha: hoy, min: ahora } = ahoraCba();
 
+  let informeNuevo: { cobrado: number; salio: number } | null = null;
+  if (ahora >= HORA_INFORME * 60) {
+    try { informeNuevo = await guardarInforme(db, hoy); } catch (_) { /* si la tabla todavía no existe, sigue */ }
+  }
+
   const [{ data: subs }, { data: perfiles }, { data: ag }] = await Promise.all([
     db.from("push_subs").select("id,user_id,sub"),
-    db.from("perfiles").select("id,rol,nombre"),
+    db.from("perfiles").select("id,rol,nombre,usuario"),
     db.from("agenda").select("id,data,creado_por"),
   ]);
   if (!subs || !subs.length) return json({ ok: true, enviados: 0 }, 200, h);
@@ -87,6 +94,15 @@ Deno.serve(async (req) => {
   };
   const usuarios = [...new Set(subs.map((s) => s.user_id))];
 
+  // 0) Informe del día: solo a Tami, apenas queda guardado
+  if (informeNuevo) {
+    const tami = (perfiles || []).find((p) => p.usuario === "tami" && p.rol === "admin");
+    if (tami) await mandar(tami.id, {
+      title: "📊 Ya está el informe de hoy",
+      body: "Cobrado " + plata(informeNuevo.cobrado) + " · Salió " + plata(informeNuevo.salio),
+      tag: "informe-" + hoy, url: "./#informes",
+    });
+  }
   // 1) Resumen del día (desde las 8:00 hasta el mediodía, una sola vez)
   if (ahora >= HORA_RESUMEN * 60 && ahora < 12 * 60) {
     for (const uid of usuarios) {
@@ -113,9 +129,9 @@ Deno.serve(async (req) => {
       await mandar(uid, { title: "A las " + a.hora + ": " + a.texto, body: "Hoy " + fCorta(a.fecha) + (a.detalle ? " - " + a.detalle : ""), tag: "hora-" + a.id, url: "./#agenda" });
     }
   }
-  // 3) Bitácora: a las 20:00 (lunes a sábado) aviso a cada encargado que no cargó el día en sus obras
+  // 3) Bitácora: a las 16:30 (lunes a sábado) aviso a cada encargado que no cargó el día en sus obras
   const diaSem = new Date(hoy + "T12:00:00Z").getUTCDay();
-  if (diaSem !== 0 && ahora >= HORA_BITACORA * 60 && ahora < (HORA_BITACORA + 2) * 60) {
+  if (diaSem !== 0 && ahora >= MIN_BITACORA && ahora < MIN_BITACORA + 120) {
     // a todos los que figuran como encargados de una obra (también si son administradores, como Lucas)
     const encs = (perfiles || []).filter((p) => (p.rol === "encargado" || p.rol === "admin" || p.rol === "bitacora") && usuarios.includes(p.id));
     if (encs.length) {
@@ -138,7 +154,7 @@ Deno.serve(async (req) => {
         const nom = (u.nombre || "").split(/\s+/)[0];
         await mandar(u.id, {
           title: "📒 " + (nom ? nom + ", f" : "F") + "alta la bitácora de hoy",
-          body: faltan.map((o: any) => (o.data && o.data.nombre) || o.id).join(", ") + ". Cargala desde la app (si no se trabajó, poné el motivo).",
+          body: faltan.map((o: any) => (o.data && o.data.nombre) || o.id).join(", ") + ". Tiene que estar antes de las 17:00 (si no se trabajó, poné el motivo).",
           tag: "bit-" + hoy, url: "./#bitacora",
         });
       }
@@ -148,6 +164,40 @@ Deno.serve(async (req) => {
   await db.from("push_log").delete().lt("ts", new Date(Date.now() - 10 * 864e5).toISOString());
   return json({ ok: true, enviados }, 200, h);
 });
+
+// ---------- Informe del día: cómo estaba todo a las 20:00 ----------
+// Mismas reglas que infCobro / infSale / valorPesos de app.js. Devuelve null si ya estaba guardado.
+async function guardarInforme(db: any, hoy: string) {
+  const { data: ya, error } = await db.from("informes").select("id").eq("id", hoy).maybeSingle();
+  if (error || ya) return null;
+  const [rm, rc, ro, rb, rj] = await Promise.all([
+    db.from("movimientos").select("id,data").eq("data->>fecha", hoy),
+    db.from("movimientos").select("id,data").eq("data->>tipo", "cambio").lte("data->>fecha", hoy),
+    db.from("obras").select("id"),
+    db.from("bitacora").select("id,data").lte("data->>fecha", hoy).or("data->>fecha.eq." + hoy + ",data->>hasta.gte." + hoy),
+    db.from("jornales").select("id").eq("data->>fecha", hoy),
+  ]);
+  if (rm.error || rc.error || ro.error || rb.error || rj.error) return null; // se reintenta en 5 minutos
+  const obras = new Set(ro.data.map((o: any) => o.id));
+  const cambios = rc.data.map((r: any) => r.data).filter((m: any) => +m.usd)
+    .sort((a: any, b: any) => (b.fecha || "").localeCompare(a.fecha || "") || (b.creado || 0) - (a.creado || 0));
+  const pesos = (m: any) => {
+    if (m.moneda !== "USD") return +m.monto || 0;
+    const x = cambios.find((c: any) => c.caja === m.caja) || cambios[0];
+    return x ? (+m.usd || 0) * x.monto / x.usd : +m.monto || 0;
+  };
+  const M = rm.data.map((r: any) => ({ ...r.data, id: r.id }));
+  const cobro = (m: any) => m.tipo === "ingreso" && (obras.has(m.obra) || (m.obra === "_empresa" && /^pago (recibido|de cliente)/i.test(m.categoria || "")));
+  const sale = (m: any) => (m.tipo === "pagoTarjeta" || (m.tipo === "egreso" && m.pago !== "tarjeta")) && m.obra !== "_federico" && !/pr[eé]stamo/i.test(m.categoria || "");
+  const suma = (f: (m: any) => boolean) => Math.round(M.filter(f).reduce((a: number, m: any) => a + pesos(m), 0));
+  const data = {
+    fecha: hoy, guardado: Date.now(), cobrado: suma(cobro), salio: suma(sale),
+    movs: Object.fromEntries(M.map((m: any) => [m.id, [m.tipo, +m.monto || 0, +m.usd || 0, m.caja || "", m.obra || ""].join("|")])),
+    bit: rb.data.map((b: any) => b.id), jor: rj.data.map((j: any) => j.id),
+  };
+  const { error: e2 } = await db.from("informes").insert({ id: hoy, data });
+  return e2 ? null : { cobrado: data.cobrado, salio: data.salio };
+}
 
 // ---------- Novedades (campanita): avisar a los administradores al instante ----------
 const plata = (n: unknown) => "$ " + Math.round(Number(n) || 0).toLocaleString("es-AR");
